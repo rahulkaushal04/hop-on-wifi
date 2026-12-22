@@ -16,7 +16,7 @@ Make one for a board game session, a study group or guests staying over.
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Security](#security-and-privacy) · [Troubleshooting](#troubleshooting) · [Contributing](CONTRIBUTING.md)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/demo-dark.webp"><img src="assets/demo-light.webp" alt="Demo: sign in to the router, create passes named Board game session and Study group, show their QR codes, then revoke one with two clicks" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/demo-dark.webp"><img src="assets/demo-light.webp" alt="Demo: sign in to the router, create passes named Board game session and Study group, one with a custom time limit, show their QR codes, then revoke one with two clicks" width="800"></picture>
 
 </div>
 
@@ -24,7 +24,7 @@ Make one for a board game session, a study group or guests staying over.
 
 - Each pass is a separate network with its own key and QR code. You can have up to 3 at once.
 - Others see only `Hop-on 1`, `2` or `3`. The name you type for a pass stays inside Hop-on.
-- A pass can last 30 minutes, 1, 3, 6 or 24 hours, or until you revoke it.
+- A pass can last from 5 minutes to 7 days, or until you revoke it.
 - Revoking takes two taps, so nobody is cut off by accident. Hop-on switches the network off and replaces its key.
 - You can use it from your phone on home Wi-Fi, protected by a 6-digit PIN.
 - A change on one screen shows up on the others.
@@ -38,7 +38,22 @@ To support another router, you [write one Go file](CONTRIBUTING.md#add-a-router)
 
 ## Quick start
 
-You need [Go](https://go.dev/dl/) 1.27 or newer, and a computer on your home network. The built program needs nothing else.
+You need a computer on your home network.
+
+To use a ready-made program, download the file for your computer from the [latest release](https://github.com/rahulkaushal04/hop-on-wifi/releases/latest), unpack it, and run `./hopon` (`hopon.exe` on Windows) from that folder.
+
+| Computer | File |
+|---|---|
+| Mac with Apple silicon | `hopon-darwin-arm64.tar.gz` |
+| Intel Mac | `hopon-darwin-amd64.tar.gz` |
+| Linux PC | `hopon-linux-amd64.tar.gz` |
+| Raspberry Pi, 64-bit OS | `hopon-linux-arm64.tar.gz` |
+| Raspberry Pi, 32-bit OS | `hopon-linux-armv6.tar.gz` |
+| Windows | `hopon-windows-amd64.zip` |
+
+The programs are not signed, so macOS or Windows may block the first run. On a Mac, open **System Settings > Privacy & Security** and choose **Open Anyway**.
+
+You can also run it from source with [Go](https://go.dev/dl/) 1.27 or newer:
 
 ```bash
 git clone https://github.com/rahulkaushal04/hop-on-wifi.git
@@ -87,7 +102,7 @@ Hop-on signs in to your router's admin pages and switches a spare network on or 
 | `-port` | `8765` | Port for the Hop-on screen |
 | `-data` | `hop-on` in your user config folder | Where the PIN, pass names and router certificate are kept |
 
-To run Hop-on on another machine, build it on your computer. The other machine does not need Go. For a 64-bit Raspberry Pi:
+You can also build for another machine yourself. That machine does not need Go. For a 64-bit Raspberry Pi:
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o hopon .

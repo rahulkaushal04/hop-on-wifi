@@ -90,6 +90,10 @@
       <form id="new-pass-form">
         <label class="field">Name <span class="hint">Optional, only shown in Hop-on</span><input type="text" name="name" maxlength="24" pattern="[A-Za-z0-9 _\-]*" title="Letters, numbers, spaces, - and _" placeholder="Pass" autocomplete="off"></label>
         <fieldset><legend>For how long?</legend><div class="time-chips" id="time-limit-chips"></div></fieldset>
+        <fieldset class="custom-time" id="custom-time" hidden disabled>
+          <label class="field">Hours<input type="number" name="hours" min="0" max="168" value="2" inputmode="numeric" required></label>
+          <label class="field">Minutes<input type="number" name="extraMinutes" min="0" max="59" value="0" inputmode="numeric" required></label>
+        </fieldset>
         <p class="hint">A pass takes over one of your router's spare networks and replaces its settings.</p>
         <div class="action-bar"><button class="primary" data-uses-router>Create pass</button></div>
       </form>

@@ -25,8 +25,11 @@ import (
 	"github.com/rahulkaushal04/hop-on-wifi/store"
 )
 
-// Durations are the time limits on offer, in minutes. 0 means until revoked.
-var Durations = []int{30, 60, 180, 360, 1440, 0}
+// The shortest and longest time limit, in minutes. A limit of 0 means until revoked.
+const (
+	minMinutes = 5
+	maxMinutes = 7 * 24 * 60
+)
 
 // Pass is one spare network that Hop-on switched on. It holds no key.
 type Pass struct {
@@ -256,13 +259,14 @@ func (m *Manager) chooseName(name string) (string, error) {
 	return name, nil
 }
 
-// Create switches on a free spare network and returns the new pass. minutes must be one of
-// Durations. If the router does not confirm, the pass is kept as Pending and an error returned.
+// Create switches on a free spare network and returns the new pass. minutes is 0 or from
+// minMinutes to maxMinutes. If the router does not confirm, the pass is kept as Pending and an
+// error returned.
 func (m *Manager) Create(name string, minutes int) (Pass, error) {
 	m.routerMu.Lock()
 	defer m.routerMu.Unlock()
-	if !slices.Contains(Durations, minutes) {
-		return Pass{}, errors.New("Choose one of the listed times.")
+	if minutes != 0 && (minutes < minMinutes || minutes > maxMinutes) {
+		return Pass{}, errors.New("Choose a time from 5 minutes to 7 days.")
 	}
 	name, err := m.chooseName(name)
 	if err != nil {

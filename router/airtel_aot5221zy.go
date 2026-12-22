@@ -129,6 +129,20 @@ func (a *airtelRouter) ReadNetwork(slot int) (Network, error) {
 	return n, err
 }
 
+// airtelTimer picks the router's own time limit: the first one it offers that is not shorter
+// than asked, so Hop-on can end the pass on time and the router still ends it if Hop-on cannot.
+// It returns 0, no limit, when none is long enough.
+func airtelTimer(minutes int) int {
+	if minutes > 0 {
+		for _, offered := range []int{30, 60, 180, 360, 1440} {
+			if offered >= minutes {
+				return offered
+			}
+		}
+	}
+	return 0
+}
+
 // WriteNetwork submits the edit form, then reads it back to see that it was applied.
 func (a *airtelRouter) WriteNetwork(slot int, n Network, minutes int) error {
 	_, inputs, err := a.readSlot(slot)
@@ -149,7 +163,7 @@ func (a *airtelRouter) WriteNetwork(slot int, n Network, minutes int) error {
 		"WEP_Key1": {""}, "AuthMode": {"WPA2PSK"}, "PreSharedKey": {n.Key}, "DefWEPKey": {"1"},
 		"EncrypTypeMode": {"AES"}, "CurSecurityMode": {"3"}, "AutoWepKey": {"0"},
 		"CurSSIDIdx": {index}, "BssidNum": {count}, "WPA2_Pre_Authentication": {"0"},
-		"Group_Key_Update_Timer": {"86400"}, "timeLimit": {strconv.Itoa(minutes)},
+		"Group_Key_Update_Timer": {"86400"}, "timeLimit": {strconv.Itoa(airtelTimer(minutes))},
 	})
 	after, _, err := a.readSlot(slot)
 	if err != nil {

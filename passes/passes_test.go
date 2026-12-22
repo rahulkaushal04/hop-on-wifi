@@ -87,7 +87,7 @@ func TestPassLifecycle(t *testing.T) {
 	if _, err := m.Create("Third", 60); err == nil {
 		t.Fatal("no free network, but a pass was made")
 	}
-	if _, err := m.Create("x", 7); err == nil {
+	if _, err := m.Create("x", 4); err == nil {
 		t.Fatal("unknown duration accepted")
 	}
 	if _, text, err := m.QRText(1); err != nil || !strings.Contains(text, "S:Hop-on 1;P:"+f.nets[1].Key) {
@@ -238,5 +238,18 @@ func TestCodeDoesNotWaitForTheRouter(t *testing.T) {
 	f.hold <- struct{}{}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCustomTimeLimit(t *testing.T) {
+	_, m, _, _ := setup(t)
+	for _, minutes := range []int{-1, 4, maxMinutes + 1} {
+		if _, err := m.Create("", minutes); err == nil {
+			t.Errorf("%d minutes was accepted", minutes)
+		}
+	}
+	p, err := m.Create("", 95)
+	if left := p.Ends.Sub(m.now()); err != nil || left > 95*time.Minute || left < 94*time.Minute {
+		t.Fatalf("ends in %v, %v", left, err)
 	}
 }

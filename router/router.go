@@ -28,7 +28,8 @@ type Router interface {
 	// SlotCount is how many spare networks can be used; they are numbered from 1.
 	SlotCount() int
 	ReadNetwork(slot int) (Network, error)
-	// WriteNetwork turns a spare network on or off. minutes 0 means no time limit on the router.
+	// WriteNetwork turns a spare network on or off. minutes 0 means no time limit. A router's own
+	// timer is only a backup, so it may run longer than asked, or not at all.
 	WriteNetwork(slot int, n Network, minutes int) error
 }
 

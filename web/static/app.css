@@ -62,7 +62,7 @@ form{display:flex;flex-direction:column;gap:var(--space-4)}
 label,legend{display:block}
 legend{margin-bottom:var(--space-2);font-weight:600}
 fieldset{border:0;min-width:0}
-input[type=text],input[type=password]{display:block;width:100%;min-width:0;min-height:2.75rem;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--border-input);border-radius:var(--radius-medium);padding:var(--space-2) var(--space-4)}
+input[type=text],input[type=password],input[type=number]{display:block;width:100%;min-width:0;min-height:2.75rem;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--border-input);border-radius:var(--radius-medium);padding:var(--space-2) var(--space-4)}
 /* a browser's autofill paints its own yellow; keep the field the app's colour */
 input:-webkit-autofill{box-shadow:0 0 0 100px var(--surface) inset;-webkit-text-fill-color:var(--ink)}
 input::placeholder{color:var(--ink-muted);opacity:1}
@@ -88,6 +88,9 @@ label.field{font-weight:600}
 /* time limit: a segmented control, two rows on every width so no label is squeezed */
 .time-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(6rem,28%),1fr));gap:2px;padding:2px;background:var(--fill);border-radius:var(--radius-medium)}
 .time-chips label{position:relative}
+.time-chips label:last-child:nth-child(3n+1){grid-column:1/-1}
+.custom-time{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3)}
+.custom-time[hidden]{display:none}
 .time-chips input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .time-chips span{display:grid;place-items:center;height:100%;min-height:2.75rem;padding:var(--space-1) var(--space-2);text-align:center;font-size:var(--text-small);line-height:1.25;border:1.5px solid transparent;border-radius:.625rem;pointer-events:none;transition:transform var(--duration-press) var(--ease-spring),background-color var(--duration-press)}
 .time-chips input:active+span{transform:scale(.96);transition-duration:0s}

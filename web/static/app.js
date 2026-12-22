@@ -9,7 +9,7 @@
 
 const byId = id => document.getElementById(id);
 
-const timeLimitChoices = [[30,"30 min"],[60,"1 hour"],[180,"3 hours"],[360,"6 hours"],[1440,"24 hours"],[0,"Until I revoke"]];
+const timeLimitChoices = [[30,"30 min"],[60,"1 hour"],[180,"3 hours"],[360,"6 hours"],[1440,"24 hours"],["custom","Custom"],[0,"Until I revoke"]];
 const routerBusyMessage = "Your router is applying this. It can take up to a minute.";
 const offlineMessage = "Hop-on is not answering. Check that it is still running, then reload this page.";
 const screenIds = ["loading","sign-in","pin-entry","pass-list","new-pass","pass-detail","settings"];
@@ -52,7 +52,11 @@ function timeLeftText(pass) {
 function clockText(when) {
   const date = new Date(when);
   const time = date.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
-  return date.toDateString() === new Date().toDateString() ? time : `${time} tomorrow`;
+  const today = new Date(), tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  if (date.toDateString() === today.toDateString()) return time;
+  if (date.toDateString() === tomorrow.toDateString()) return `${time} tomorrow`;
+  return `${time} ${date.toLocaleDateString([], {weekday:"short", day:"numeric", month:"short"})}`;
 }
 
 // What happens next to an overdue pass. Nothing has ended until the router says so.
@@ -401,7 +405,11 @@ onFormSubmit("pin-form", async (fields, form) => {
   form.reset();
 });
 onFormSubmit("new-pass-form", async (fields, form) => {
-  if (await runAction("/api/create", {name: fields.get("name"), minutes: Number(fields.get("minutes"))}, routerBusyMessage)) {
+  const custom = fields.get("minutes") === "custom";
+  const minutes = custom ? Number(fields.get("hours")) * 60 + Number(fields.get("extraMinutes")) : Number(fields.get("minutes"));
+  // 0 means "until I revoke", so an empty custom time must not get through.
+  if (custom && minutes < 5) return showError("Choose a time from 5 minutes to 7 days.");
+  if (await runAction("/api/create", {name: fields.get("name"), minutes}, routerBusyMessage)) {
     form.reset();
     showPass(serverState.created);
   }
@@ -410,13 +418,21 @@ onFormSubmit("set-pin-form", async (fields, form) => {
   if (await runAction("/api/pin", {pin: fields.get("pin")}, "Saving your PIN…")) form.reset();
 });
 
-// Keep these values in step with passes.Durations in Go.
+// The server accepts 5 minutes to 7 days; see passes.go.
 byId("time-limit-chips").append(...timeLimitChoices.map(([minutes, label]) => {
   const input = createElement("input", "", {type: "radio", name: "minutes", value: minutes, defaultChecked: minutes === 180});
   const chip = createElement("label");
   chip.append(input, createElement("span", label));
   return chip;
 }));
+
+// The custom fields are only shown, and only checked by the browser, while "Custom" is chosen.
+function showCustomTime() {
+  const box = byId("custom-time");
+  box.hidden = box.disabled = byId("new-pass-form").elements.minutes.value !== "custom";
+}
+byId("time-limit-chips").onchange = showCustomTime;
+byId("new-pass-form").onreset = () => setTimeout(showCustomTime); // after the radios have reset
 
 byId("new-pass-button").onclick = () => navigateTo("new-pass");
 byId("settings-button").onclick = byId("sign-in-settings-button").onclick = () => navigateTo("settings");
