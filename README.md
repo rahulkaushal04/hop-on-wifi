@@ -8,7 +8,10 @@
 
 Hop-on adds a second Wi-Fi name to your router, just for guests. They scan a QR code to join, and you switch it off when they leave.
 
+[![CI](https://github.com/rahulkaushal04/hop-on-wifi/actions/workflows/ci.yml/badge.svg)](https://github.com/rahulkaushal04/hop-on-wifi/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/rahulkaushal04/hop-on-wifi)](https://github.com/rahulkaushal04/hop-on-wifi/releases/latest)
 ![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)
+![Platforms: macOS, Linux, Windows, Raspberry Pi](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Raspberry%20Pi-555)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-2a41cc)](LICENSE)
 ![Router: Airtel AOT5221ZY](https://img.shields.io/badge/router-Airtel%20AOT5221ZY-555)
 
