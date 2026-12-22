@@ -87,11 +87,27 @@ Hop-on signs in to your router's admin pages and switches a spare network on or 
 | `-port` | `8765` | Port for the Hop-on screen |
 | `-data` | `hop-on` in your user config folder | Where the PIN, pass names and router certificate are kept |
 
-Build a binary for another machine, for example a Raspberry Pi:
+To run Hop-on on another machine, build it on your computer. The other machine does not need Go. For a 64-bit Raspberry Pi:
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o hopon .
 ```
+
+For a 32-bit Raspberry Pi OS, use `GOARCH=arm GOARM=7`, or `GOARM=6` on a Pi Zero or Pi 1.
+
+Copy it to the Pi. In these commands, replace `pi@raspberrypi.local` with your Pi's username and address:
+
+```bash
+scp hopon pi@raspberrypi.local:
+```
+
+Router sign-in and PIN setup only work on the machine running Hop-on. If your Pi has no screen, start Hop-on through an SSH tunnel:
+
+```bash
+ssh -t -L 8765:127.0.0.1:8765 pi@raspberrypi.local ./hopon
+```
+
+Then open http://127.0.0.1:8765 on your computer. Hop-on may stop when the SSH session closes. Timed passes are only removed while it runs, so use `tmux` or a service to keep it running. After a restart, start it and sign in again.
 
 Hop-on is developed on macOS. It has not been run on other systems.
 
