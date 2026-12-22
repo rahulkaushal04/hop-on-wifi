@@ -22,18 +22,19 @@ Make one for a board game session, a study group or guests staying over.
 
 ## What you get
 
-- **A separate network for each pass**, with its own key and QR code. Up to 3 at once.\n- **Others see only `Hop-on 1`, `2` or `3`.** The name you type for a pass stays inside Hop-on.
-- **Time limits:** 30 minutes, 1, 3, 6 or 24 hours, or until you revoke.
-- **Revoke in two taps**, so nobody is cut off by accident. The network is switched off and its key replaced.
-- **Works from your phone** on home Wi-Fi, protected by a 6-digit PIN.
-- **Live updates:** a change on one screen shows on the others.
-- **Private by design:** no cloud, no account, no tracking. One program on your own computer.
+- Each pass is a separate network with its own key and QR code. You can have up to 3 at once.
+- Others see only `Hop-on 1`, `2` or `3`. The name you type for a pass stays inside Hop-on.
+- A pass can last 30 minutes, 1, 3, 6 or 24 hours, or until you revoke it.
+- Revoking takes two taps, so nobody is cut off by accident. Hop-on switches the network off and replaces its key.
+- You can use it from your phone on home Wi-Fi, protected by a 6-digit PIN.
+- A change on one screen shows up on the others.
+- Hop-on is one program on your own computer, with no cloud service, account or tracking.
 
 ## Supported router
 
 **Airtel AOT5221ZY**. Hop-on is not affiliated with or endorsed by Airtel.
 
-Have another router? [Adding one](CONTRIBUTING.md#add-a-router) means writing one Go file.
+To support another router, you [write one Go file](CONTRIBUTING.md#add-a-router).
 
 ## Quick start
 
@@ -66,7 +67,8 @@ Read [Before you use it](#before-you-use-it) first: a pass takes over one of you
 - A pass **overwrites one of the router's three extra 2.4 GHz networks**. Networks already switched on are left alone.
 - **Check that a pass cannot reach your own network.** While joined to a pass, open `http://192.168.1.1`. If the router page loads, they can, and they can also reach Hop-on's PIN screen.
 - **Keep Hop-on running and signed in.** That is how it removes a timed pass. A computer that is off or asleep cannot.
-- What others do on your connection can be traced to you, so share only with people you trust.\n- Never charge for access, and check your internet provider's terms.
+- What others do on your connection can be traced to you, so share only with people you trust.
+- Never charge for access, and check your internet provider's terms.
 
 ## How it works
 
@@ -97,7 +99,7 @@ Hop-on is developed on macOS. It has not been run on other systems.
 
 ## Security and privacy
 
-- Runs only inside your home: no cloud, accounts or tracking. It never looks at what anyone browses.
+- Hop-on runs only on your home network. It has no cloud service or accounts, does no tracking and never looks at what anyone browses.
 - The router password is typed only on the computer running Hop-on, kept in memory and never saved. After a restart, sign in again.
 - The router's certificate is self-signed. Hop-on remembers the one it sees at your first successful sign-in and sends nothing to a different one, so make that first sign-in on your own network.
 - Phone access is **plain HTTP**. Someone on your home Wi-Fi could capture the PIN.

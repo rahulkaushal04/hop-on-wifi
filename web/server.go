@@ -91,7 +91,7 @@ type apiResponse struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// stateFor returns what this caller may see. A phone without a session learns almost nothing.
+// stateFor returns what this caller may see. A phone without a session gets almost no state.
 func (s *Server) stateFor(local, authed bool) apiResponse {
 	reply := apiResponse{Local: local, Authed: authed, PINSet: s.pins.hasPIN()}
 	if authed {
@@ -175,7 +175,7 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request, local bool
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	stream := http.NewResponseController(w)
-	heartbeat := time.NewTicker(25 * time.Second) // finds phones that left without saying
+	heartbeat := time.NewTicker(25 * time.Second) // detects phones that disconnected silently
 	defer heartbeat.Stop()
 	changed, message := s.Passes.Changed(), "retry: 2000\n\n"
 	for {

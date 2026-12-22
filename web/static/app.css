@@ -42,10 +42,10 @@ svg{width:1.375rem;height:1.375rem;flex:none;fill:none;stroke:currentColor;strok
 
 /* buttons: filled (.primary), tinted (.secondary, .destructive), plain (the rest) */
 button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:2.75rem;min-width:2.75rem;max-width:100%;overflow-wrap:anywhere;padding:var(--space-2) var(--space-4);font:inherit;font-weight:500;color:inherit;text-align:center;background:none;border:1px solid transparent;border-radius:var(--radius-medium);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform var(--duration-press) var(--ease-spring),filter var(--duration-press),opacity var(--duration-press),background-color var(--duration-press)}
-/* down at once, back softly */
+/* press is instant, release is eased */
 button:active:not(:disabled){transform:scale(.97);filter:brightness(.92);transition-duration:0s}
 button:disabled{opacity:.4;cursor:default}
-/* a flat grey, not a washed-out blue */
+/* a disabled primary button turns flat grey */
 button.primary:disabled{opacity:1;background:var(--fill);color:var(--ink-muted)}
 @media (hover:hover){button:hover:not(:disabled){filter:brightness(.95)}}
 .primary{width:100%;min-height:3.125rem;font-weight:600;background:var(--accent);color:var(--on-accent)}
@@ -143,11 +143,11 @@ section{display:flex;flex-direction:column;flex:1;gap:var(--space-4);min-width:0
 /* bottom action bar, within thumb reach: a floating bar, so it is a material */
 .action-bar{position:sticky;bottom:0;margin:auto calc(-1 * min(var(--space-4),5vw)) 0;padding:var(--space-3) min(var(--space-4),5vw) max(var(--space-4),env(safe-area-inset-bottom));display:grid;gap:var(--space-2);text-align:center;
   background:color-mix(in srgb,var(--bg) 85%,transparent);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material)}
-/* ink, not muted: whatever scrolls behind the material, it stays readable */
+/* full ink colour keeps this readable over whatever scrolls behind the material */
 .action-bar p{font-size:var(--text-small);color:var(--ink)}
 kbd{display:none;font:600 var(--text-caption) system-ui,sans-serif;border:1px solid currentColor;border-radius:.3rem;padding:0 .4em}
 
-/* the pass: the one thing this app hands to someone else */
+/* the pass card, which is shown to other people */
 .pass-card{width:100%;max-width:24rem;margin-inline:auto;display:flex;flex-direction:column;gap:var(--space-3);padding-bottom:var(--space-4);background:var(--surface);border-radius:var(--radius-large);box-shadow:var(--shadow-pass);overflow:hidden}
 .pass-head{padding:var(--space-4) var(--space-5) 0;text-align:center}
 .pass-head h1{font-size:min(var(--text-title),9vw);overflow-wrap:anywhere}

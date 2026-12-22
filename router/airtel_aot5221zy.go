@@ -143,7 +143,7 @@ func (a *airtelRouter) WriteNetwork(slot int, n Network, minutes int) error {
 	if n.On {
 		apOn = "1"
 	}
-	// The connection can drop while Wi-Fi restarts, so the read-back below is the real verdict.
+	// The connection can drop while Wi-Fi restarts, so the read-back below decides the result.
 	_, postErr := a.c.fetchPage("/cgi-bin/wlan_moreAP.cgi", url.Values{
 		"IsDelSSID": {"0"}, "saveflag": {"1"}, "APOn": {apOn}, "SSID": {n.SSID}, "HideSSID": {"0"},
 		"WEP_Key1": {""}, "AuthMode": {"WPA2PSK"}, "PreSharedKey": {n.Key}, "DefWEPKey": {"1"},

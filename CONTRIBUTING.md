@@ -1,10 +1,10 @@
 # Contributing to Hop-on
 
-Thank you for helping. Hop-on is small on purpose: one Go program with a plain HTML, CSS and JavaScript screen inside it.
+Thank you for helping. Hop-on is kept small. It is one Go program with a plain HTML, CSS and JavaScript screen inside it.
 
 ## Set up
 
-You need Go 1.27 or newer. There is no other tool, build step or package manager.
+You need Go 1.27 or newer. Nothing else is required.
 
 ```bash
 git clone https://github.com/rahulkaushal04/hop-on-wifi.git
@@ -78,7 +78,7 @@ A change that breaks one of these will not be merged.
 
 - Run `gofmt` and `go vet ./...` before sending a change.
 - Use names that say what a thing is or does. Methods ending in `Locked` expect the caller to hold the router lock.
-- Comment why, not what. Exported Go names get a doc comment.
+- Use comments to explain why the code does something. Exported Go names get a doc comment.
 - Add a test for new logic.
 - The screens must work at 320px wide, with 200% text, by keyboard, in light and dark, with tap targets of at least 44px.
 

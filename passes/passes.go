@@ -1,7 +1,7 @@
 // Package passes hands out temporary Wi-Fi passes and takes them back.
 //
 // A pass is one of the router's spare networks, switched on with a new name and key.
-// Two rules shape this package:
+// The package follows two rules:
 //   - A network is never on without being written down, so it can always be switched off.
 //   - A pass is never reported as on or off until the router confirms it.
 //

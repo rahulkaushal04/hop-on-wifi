@@ -50,5 +50,5 @@
 <text x="757.0" y="124" text-anchor="middle" font-size="13" font-weight="600" fill="#98989d">joins</text>
 <path class="flow" d="M628.5 302V322Q628.5 336 614.5 336H385.5Q371.5 336 371.5 322V308" fill="none" stroke="#2997ff" stroke-width="3" stroke-linecap="round"/>
 <path d="M364.5 311L371.5 302L378.5 311" fill="none" stroke="#2997ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="500.0" y="364" text-anchor="middle" font-size="14" font-weight="600" fill="#f5f5f7">The router confirms, and only then does Hop-on show the pass</text>
+<text x="500.0" y="364" text-anchor="middle" font-size="14" font-weight="600" fill="#f5f5f7">Hop-on shows the pass only after the router confirms it</text>
 </svg>

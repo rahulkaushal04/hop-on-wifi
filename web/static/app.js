@@ -33,7 +33,7 @@ function createElement(tag, text, properties) {
   return node;
 }
 
-/* ---- What a pass says about itself ---- */
+/* ---- Pass status and labels ---- */
 
 const allPasses = () => serverState.passes || [];
 const confirmedPasses = () => allPasses().filter(pass => !pass.pending); // the ones with a code to show
