@@ -4,11 +4,9 @@
 
 # Hop-on
 
-**Temporary Wi-Fi you can share by QR code, on your own router.**
+**Let guests onto your internet without telling them your Wi-Fi password.**
 
-Create a temporary Wi-Fi, share its code, and revoke it when you like. Your own Wi-Fi password stays private.
-
-Make one for a board game session, a study group or guests staying over.
+Hop-on adds a second Wi-Fi name to your router, just for guests. They scan a QR code to join, and you switch it off when they leave.
 
 ![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-2a41cc)](LICENSE)
@@ -20,15 +18,26 @@ Make one for a board game session, a study group or guests staying over.
 
 </div>
 
-## What you get
+## Why use it
 
-- Each pass is a separate network with its own key and QR code. You can have up to 3 at once.
-- Others see only `Hop-on 1`, `2` or `3`. The name you type for a pass stays inside Hop-on.
-- A pass can last from 5 minutes to 7 days, or until you revoke it.
-- Revoking takes two taps, so nobody is cut off by accident. Hop-on switches the network off and replaces its key.
-- You can use it from your phone on home Wi-Fi, protected by a 6-digit PIN.
-- A change on one screen shows up on the others.
-- Hop-on is one program on your own computer, with no cloud service, account or tracking.
+Say you host board game nights, and different people from your community come each time. Without Hop-on, you give your Wi-Fi password to every new person, and they keep it after they leave.
+
+With Hop-on:
+
+1. **Before they arrive,** open Hop-on and choose **New pass**. A pass is a guest Wi-Fi with its own password, which you never have to type or read out.
+2. **When they arrive,** show the QR code. They point their phone camera at it and join. They don't need an app.
+3. **When they leave,** choose **Revoke** to switch the pass off, or let its time limit do it.
+
+Hop-on is not a phone app or a new router. It is a small program that runs on a computer at home and changes your router's settings for you.
+
+## Good to know
+
+- You can have up to 3 passes at once, for example one per group.
+- Guests see a network called `Hop-on 1`, `2` or `3`, not the name you gave the pass.
+- A pass lasts from 5 minutes to 7 days, or until you switch it off. Keep the computer running so Hop-on can switch it off on time.
+- You can manage passes from your phone on your home Wi-Fi, using a 6-digit PIN.
+- There is no cloud service, account or tracking.
+- It works with one router so far, the Airtel AOT5221ZY.
 
 ## Supported router
 
