@@ -43,13 +43,13 @@ Hop-on is not a phone app or a new router. It is a small program that runs on a 
 
 **Airtel AOT5221ZY**. Hop-on is not affiliated with or endorsed by Airtel.
 
-To support another router, you [write one Go file](CONTRIBUTING.md#add-a-router).
+Have a different router? Hop-on will not work with it yet. If you write code, you can [add support for it](CONTRIBUTING.md#add-a-router).
 
 ## Quick start
 
 You need a computer on your home network.
 
-To use a ready-made program, download the file for your computer from the [latest release](https://github.com/rahulkaushal04/hop-on-wifi/releases/latest), unpack it, and run `./hopon` (`hopon.exe` on Windows) from that folder.
+Download the file for your computer from the [latest release](https://github.com/rahulkaushal04/hop-on-wifi/releases/latest) and unpack it, usually by double-clicking the file. On Windows, double-click `hopon.exe`. On a Mac or Linux, open a terminal in the unpacked folder and run `./hopon`. Leave that window open while you use Hop-on.
 
 | Computer | File |
 |---|---|
@@ -60,9 +60,9 @@ To use a ready-made program, download the file for your computer from the [lates
 | Raspberry Pi, 32-bit OS | `hopon-linux-armv6.tar.gz` |
 | Windows | `hopon-windows-amd64.zip` |
 
-The programs are not signed, so macOS or Windows may block the first run. On a Mac, open **System Settings > Privacy & Security** and choose **Open Anyway**.
+Your computer may warn you or block Hop-on the first time, because the download is not signed by a registered developer. On a Mac, try to run it once, then open **System Settings > Privacy & Security** and choose **Open Anyway**.
 
-You can also run it from source with [Go](https://go.dev/dl/) 1.27 or newer:
+**For developers:** you can run it from the code instead, with [Go](https://go.dev/dl/) 1.27 or newer:
 
 ```bash
 git clone https://github.com/rahulkaushal04/hop-on-wifi.git
@@ -79,18 +79,18 @@ go run .
 Then:
 
 1. Open http://127.0.0.1:8765 on that computer.
-2. Sign in with your router's admin login, often printed on its sticker.
+2. Sign in with your router's admin username and password. They are often on a sticker on the router, and are not the same as your Wi-Fi password.
 3. Choose **New pass**, give it a name and a time limit, and share the QR code.
 
 **To use your phone:** open **Settings**, set a 6-digit PIN, then open the address shown there.
 
-Read [Before you use it](#before-you-use-it) first: a pass takes over one of your router's spare networks.
+Read [Before you use it](#before-you-use-it) first.
 
 ## Before you use it
 
-- A pass **overwrites one of the router's three extra 2.4 GHz networks**. Networks already switched on are left alone.
-- **Check that a pass cannot reach your own network.** While joined to a pass, open `http://192.168.1.1`. If the router page loads, they can, and they can also reach Hop-on's PIN screen.
-- **Keep Hop-on running and signed in.** That is how it removes a timed pass. A computer that is off or asleep cannot.
+- Your router can run three extra Wi-Fi networks besides your main one. Each pass uses one of them and **replaces its name and password**. Hop-on leaves alone any that are already switched on. Passes use the 2.4 GHz band, not 5 GHz.
+- **Check whether guests can reach your own devices.** Join a pass yourself, then open `http://192.168.1.1`. If your router's page loads, guests can reach your home network, including Hop-on's PIN screen.
+- **Keep the computer on, with Hop-on running and signed in.** That is how a timed pass gets switched off. If the computer is off or asleep, Hop-on cannot do it.
 - What others do on your connection can be traced to you, so share only with people you trust.
 - Never charge for access, and check your internet provider's terms.
 
@@ -98,20 +98,22 @@ Read [Before you use it](#before-you-use-it) first: a pass takes over one of you
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.svg"><img src="assets/how-it-works-light.svg" alt="How it works: you use Hop-on from your computer, or from your phone with a PIN. Hop-on runs on your computer and signs in to your router, which switches a spare network on or off. The router confirms before Hop-on shows the pass. Their phone scans the QR code to join." width="880"></picture>
 
-Hop-on signs in to your router's admin pages and switches a spare network on or off, as you would by hand. It shows a pass as on or off only after the router confirms it.
+Your router has a settings page where you can switch extra Wi-Fi networks on and off. Hop-on signs in to that page and does it for you. It says a pass is on or off only after the router confirms it.
 
 ## Options
 
 <details>
-<summary>Flags and building for other machines</summary>
+<summary>Advanced: settings and Raspberry Pi</summary>
 
-| Flag | Default | What it sets |
+Add these after the program name, for example `./hopon -port 9000`.
+
+| Option | Default | What it sets |
 |---|---|---|
 | `-router` | `https://192.168.1.1` | Your router's address |
 | `-port` | `8765` | Port for the Hop-on screen |
-| `-data` | `hop-on` in your user config folder | Where the PIN, pass names and router certificate are kept |
+| `-data` | a `hop-on` folder in your user settings folder | Where the PIN, pass names and router certificate are saved |
 
-You can also build for another machine yourself. That machine does not need Go. For a 64-bit Raspberry Pi:
+The release has ready-made Raspberry Pi files. To build one from the code yourself, on a computer with Go, for a 64-bit Pi:
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o hopon .
@@ -125,13 +127,13 @@ Copy it to the Pi. In these commands, replace `pi@raspberrypi.local` with your P
 scp hopon pi@raspberrypi.local:
 ```
 
-Router sign-in and PIN setup only work on the machine running Hop-on. If your Pi has no screen, start Hop-on through an SSH tunnel:
+Router sign-in and PIN setup only work on the machine running Hop-on. If your Pi has no screen, start Hop-on from your computer with this command, which lets your browser reach it:
 
 ```bash
 ssh -t -L 8765:127.0.0.1:8765 pi@raspberrypi.local ./hopon
 ```
 
-Then open http://127.0.0.1:8765 on your computer. Hop-on may stop when the SSH session closes. Timed passes are only removed while it runs, so use `tmux` or a service to keep it running. After a restart, start it and sign in again.
+Then open http://127.0.0.1:8765 on your computer. Hop-on may stop when you close that terminal. Timed passes are only removed while it runs, so use `tmux` or a service to keep it running. After a restart, start it and sign in again.
 
 Hop-on is developed on macOS. It has not been run on other systems.
 
@@ -139,10 +141,10 @@ Hop-on is developed on macOS. It has not been run on other systems.
 
 ## Security and privacy
 
-- Hop-on runs only on your home network. It has no cloud service or accounts, does no tracking and never looks at what anyone browses.
-- The router password is typed only on the computer running Hop-on, kept in memory and never saved. After a restart, sign in again.
-- The router's certificate is self-signed. Hop-on remembers the one it sees at your first successful sign-in and sends nothing to a different one, so make that first sign-in on your own network.
-- Phone access is **plain HTTP**. Someone on your home Wi-Fi could capture the PIN.
+- Hop-on runs only on your home network. It has no cloud service or accounts, does no tracking and never looks at what anyone does online.
+- You type the router password only on the computer running Hop-on. It is never saved to disk, so sign in again after a restart.
+- Do your first sign-in on your own home network. Hop-on remembers your router's security certificate then, and later sends nothing to a device with a different one.
+- Phone access is **not encrypted** (plain HTTP). Someone on your home Wi-Fi could capture the PIN.
 - Five wrong PINs lock phone sign-in for 15 minutes. Setting a new PIN on the computer lifts the lock.
 - Anyone using your computer can press the buttons while Hop-on is running.
 
@@ -164,11 +166,11 @@ Hop-on is developed on macOS. It has not been run on other systems.
 
 ## Ideas, not built yet
 
-Connected devices, blocking a device, main Wi-Fi settings, 5 GHz passes, family roles, start on boot, and other routers (Jio and more).
+Seeing and blocking connected devices, changing your main Wi-Fi settings, 5 GHz passes, different access for family members, starting with the computer, and other routers such as Jio's.
 
 ## Contributing
 
-Help is welcome, especially support for more routers. [CONTRIBUTING.md](CONTRIBUTING.md) covers the layout, tests and rules.
+Help is welcome, especially support for more routers. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is organised, how to test it and the rules for changes.
 
 ## Licence
 
