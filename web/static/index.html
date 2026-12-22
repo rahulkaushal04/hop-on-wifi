@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>Hop-on</title>
+<link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<!-- Every screen is a <section>; app.js shows the ones that apply. On wide screens
+     the pass list and one section of .detail-pane are shown side by side. -->
+<div class="banners">
+  <div class="error-banner" id="error-banner" role="alert" hidden><span id="error-text"></span><button class="icon-button" id="error-dismiss" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p class="busy-banner" id="busy-banner" role="status" hidden><i></i><span id="busy-text"></span></p>
+</div>
+
+<main>
+  <section id="loading" class="entry-screen"><h1>Opening Hop-on…</h1><button class="neutral" id="retry-button" hidden>Try again</button></section>
+
+  <section id="sign-in" class="entry-screen" hidden>
+    <header class="top-bar"><span class="brand"><img src="logo.svg" alt="">Hop-on</span><button class="text-button" id="sign-in-settings-button">Settings</button></header>
+    <h1 tabindex="-1">Sign in to your router</h1>
+    <p id="router-model" class="router-status">Looking for your router…</p>
+    <p>Use the router's admin login, often printed on its sticker. It stays on this computer and is never saved.</p>
+    <form id="sign-in-form">
+      <div class="group">
+        <label><span>Username</span><input type="text" name="user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Required" required></label>
+        <label><span>Password</span><input type="password" name="password" autocomplete="current-password" placeholder="Required" required></label>
+      </div>
+      <button class="primary" data-uses-router>Sign in</button>
+    </form>
+  </section>
+
+  <section id="pin-entry" class="entry-screen" hidden>
+    <header class="top-bar"><span class="brand"><img src="logo.svg" alt="">Hop-on</span></header>
+    <h1 tabindex="-1">Enter your PIN</h1>
+    <p>The 6-digit PIN set on the computer running Hop-on.</p>
+    <form id="pin-form">
+      <label class="field">PIN<input class="pin-input" type="password" name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label>
+      <button class="primary" data-uses-router>Open Hop-on</button>
+    </form>
+  </section>
+
+  <section id="pass-list" hidden>
+    <header class="top-bar">
+      <h1 tabindex="-1">Wi-Fi passes</h1>
+      <div class="top-actions">
+        <button class="icon-button" id="refresh-button" aria-label="Check again" title="Check again" data-uses-router><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4"/></svg></button>
+        <button class="icon-button" id="settings-button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></button>
+      </div>
+    </header>
+    <p id="pass-summary"></p>
+    <ul id="pass-items"></ul>
+    <div class="action-bar">
+      <p id="all-in-use-note" hidden></p>
+      <button class="primary" id="new-pass-button" data-uses-router aria-keyshortcuts="n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New pass<kbd aria-hidden="true">N</kbd></button>
+    </div>
+  </section>
+
+  <div class="detail-pane">
+    <section id="no-selection" hidden><p id="no-selection-text"></p></section>
+
+    <section id="pass-detail" hidden>
+      <header class="top-bar align-end"><button class="text-button" data-go-back>Done</button></header>
+      <article class="pass-card" id="pass-card">
+        <header class="pass-head"><h1 tabindex="-1" id="card-name"></h1></header>
+        <div class="qr-tile" id="qr-tile"></div>
+        <p class="pass-hint">Point the phone camera at the code</p>
+        <dl>
+          <div><dt>Network</dt><dd id="card-ssid"></dd></div>
+          <div><dt id="card-time-label">Time left</dt><dd id="card-time"></dd></div>
+        </dl>
+      </article>
+      <div class="pass-aside">
+        <p id="card-note"></p>
+        <button class="destructive" id="card-revoke" data-uses-router>Revoke this pass</button>
+      </div>
+    </section>
+
+    <section id="new-pass" class="panel" hidden>
+      <header class="top-bar"><button class="text-button" data-go-back>Cancel</button></header>
+      <h1 tabindex="-1">New pass</h1>
+      <form id="new-pass-form">
+        <label class="field">Name <span class="hint">Optional, only shown in Hop-on</span><input type="text" name="name" maxlength="24" pattern="[A-Za-z0-9 _\-]*" title="Letters, numbers, spaces, - and _" placeholder="Pass" autocomplete="off"></label>
+        <fieldset><legend>For how long?</legend><div class="time-chips" id="time-limit-chips"></div></fieldset>
+        <p class="hint">A pass takes over one of your router's spare networks and replaces its settings.</p>
+        <div class="action-bar"><button class="primary" data-uses-router>Create pass</button></div>
+      </form>
+    </section>
+
+    <section id="settings" class="panel" hidden>
+      <header class="top-bar"><button class="text-button" data-go-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button></header>
+      <h1 tabindex="-1">Settings</h1>
+      <div class="settings-group" id="computer-settings">
+        <h2>Use your phone</h2>
+        <div class="group"><p id="phone-help"></p></div>
+        <form id="set-pin-form">
+          <div class="group"><label><span id="set-pin-label">Choose a 6-digit PIN</span><input class="pin-input" type="password" name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6 digits" required></label></div>
+          <button class="primary" id="set-pin-button" data-uses-router>Turn on phone access</button>
+        </form>
+        <p class="hint">Phone access is not encrypted. Someone on your home Wi-Fi could capture the PIN.</p>
+      </div>
+      <button class="neutral" id="sign-out-button" data-uses-router>Sign out</button>
+    </section>
+  </div>
+</main>
+</body>
+</html>

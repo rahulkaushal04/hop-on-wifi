@@ -1,0 +1,236 @@
+/* Hop-on styles. No build step: this file is served as it is.
+   Order: design tokens, base elements, buttons, forms, layout (one column first),
+   components, then the wider layouts and user preferences. */
+:root{
+  color-scheme:light dark;
+  /* colour: neutral surfaces, one accent; red, orange and green only say what a pass is doing */
+  --bg:#f5f5f7;--surface:#fff;--ink:#1d1d1f;--ink-muted:#6e6e73;
+  --link:#0066cc;--accent:#0071e3;--on-accent:#fff;
+  --tint:rgb(0 113 227/.1);--fill:#e9e9ec;--thumb:#fff;--separator:rgb(60 60 67/.18);--border-input:#85858b;
+  --danger:#c30016;--danger-tint:rgb(195 0 22/.08);--on-danger:#fff;--warning:#a04800;--active:#1b7532;
+  /* type: the iOS text sizes */
+  --text-caption:.8125rem;--text-small:.9375rem;--text-body:1.0625rem;--text-subtitle:1.25rem;--text-title:1.75rem;--text-large:2.125rem;
+  /* space: 4pt grid */
+  --space-1:.25rem;--space-2:.5rem;--space-3:.75rem;--space-4:1rem;--space-5:1.5rem;--space-6:2rem;--space-7:3rem;
+  /* shape and depth */
+  --radius-small:.5rem;--radius-medium:.75rem;--radius-large:1rem;
+  --shadow-pass:0 1px 3px rgb(0 0 0/.08),0 12px 32px rgb(0 0 0/.12);--shadow-float:0 8px 28px rgb(0 0 0/.16);
+  --material:blur(20px) saturate(180%);
+  /* motion: critically damped, no overshoot */
+  --duration-press:150ms;--duration-move:340ms;--ease-spring:cubic-bezier(.32,.72,0,1);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000;--surface:#1c1c1e;--ink:#f5f5f7;--ink-muted:#98989d;
+  --link:#2997ff;--tint:rgb(41 151 255/.14);--fill:#2c2c2e;--thumb:#48484a;--separator:rgb(84 84 88/.65);--border-input:#707075;
+  --danger:#ff6961;--danger-tint:rgb(255 105 97/.14);--on-danger:#1c0000;--warning:#ff9f0a;--active:#30d158;
+  --shadow-pass:none;--shadow-float:0 8px 28px rgb(0 0 0/.6);
+}}
+
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{color:var(--ink);font:var(--text-body)/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;caret-color:var(--link);overflow-wrap:break-word}
+::selection{background:var(--accent);color:var(--on-accent)}
+h1{font-size:min(var(--text-large),11vw);line-height:1.1;letter-spacing:-.022em;text-wrap:balance}
+h1:focus{outline:none}
+h2{font-size:var(--text-subtitle);line-height:1.25;letter-spacing:-.012em}
+p{color:var(--ink-muted);text-wrap:pretty}
+ul{list-style:none}
+/* one icon set: 24pt grid, the same stroke everywhere */
+svg{width:1.375rem;height:1.375rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+
+/* buttons: filled (.primary), tinted (.secondary, .destructive), plain (the rest) */
+button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:2.75rem;min-width:2.75rem;max-width:100%;overflow-wrap:anywhere;padding:var(--space-2) var(--space-4);font:inherit;font-weight:500;color:inherit;text-align:center;background:none;border:1px solid transparent;border-radius:var(--radius-medium);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform var(--duration-press) var(--ease-spring),filter var(--duration-press),opacity var(--duration-press),background-color var(--duration-press)}
+/* down at once, back softly */
+button:active:not(:disabled){transform:scale(.97);filter:brightness(.92);transition-duration:0s}
+button:disabled{opacity:.4;cursor:default}
+/* a flat grey, not a washed-out blue */
+button.primary:disabled{opacity:1;background:var(--fill);color:var(--ink-muted)}
+@media (hover:hover){button:hover:not(:disabled){filter:brightness(.95)}}
+.primary{width:100%;min-height:3.125rem;font-weight:600;background:var(--accent);color:var(--on-accent)}
+.secondary{background:var(--tint);color:var(--link)}
+.destructive{background:var(--danger-tint);color:var(--danger)}
+.destructive-text{color:var(--danger)}
+.text-button{color:var(--link);padding-inline:var(--space-2);gap:var(--space-1);font-weight:400}
+.neutral{background:var(--surface);color:var(--link)}
+.icon-button{padding:0;color:var(--link);border-radius:50%}
+button.awaiting-confirm{background:var(--danger);color:var(--on-danger);font-weight:600}
+
+/* forms */
+form{display:flex;flex-direction:column;gap:var(--space-4)}
+label,legend{display:block}
+legend{margin-bottom:var(--space-2);font-weight:600}
+fieldset{border:0;min-width:0}
+input[type=text],input[type=password]{display:block;width:100%;min-width:0;min-height:2.75rem;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--border-input);border-radius:var(--radius-medium);padding:var(--space-2) var(--space-4)}
+/* a browser's autofill paints its own yellow; keep the field the app's colour */
+input:-webkit-autofill{box-shadow:0 0 0 100px var(--surface) inset;-webkit-text-fill-color:var(--ink)}
+input::placeholder{color:var(--ink-muted);opacity:1}
+input.pin-input{font-size:var(--text-title);letter-spacing:.4em;text-align:center;font-variant-numeric:tabular-nums}
+label.field{font-weight:600}
+.field input{margin-top:var(--space-2);font-weight:400}
+.hint{font-size:var(--text-caption);font-weight:400;color:var(--ink-muted)}
+
+/* grouped list: one surface, rows parted by inset dividers */
+.group{background:var(--surface);border-radius:var(--radius-medium)}
+.group>*+*{position:relative}
+.group>*+*::before,#pass-items>li+li::before{content:"";position:absolute;top:0;left:var(--space-4);right:0;border-top:1px solid var(--separator);transform:scaleY(.5)}
+.group>label{display:flex;flex-wrap:wrap;align-items:center;column-gap:0;padding-left:var(--space-4);min-height:3rem}
+.group>label>span{flex:0 0 5.5rem}
+.group>label input[type]{flex:1 1 8rem;width:auto;border:0;background:none;margin:var(--space-1) var(--space-1) var(--space-1) 0;padding-inline:var(--space-3);border-radius:var(--radius-small)}
+.group>label:first-child{border-radius:var(--radius-medium) var(--radius-medium) 0 0}
+.group>label:last-child{border-radius:0 0 var(--radius-medium) var(--radius-medium)}
+.group>label:only-child{border-radius:var(--radius-medium)}
+.group>label:focus-within{outline:2px solid var(--link);outline-offset:-2px}
+.group>label input:focus-visible{outline:none}
+.group>p{padding:var(--space-3) var(--space-4);font-size:var(--text-small);color:var(--ink)}
+
+/* time limit: a segmented control, two rows on every width so no label is squeezed */
+.time-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(6rem,28%),1fr));gap:2px;padding:2px;background:var(--fill);border-radius:var(--radius-medium)}
+.time-chips label{position:relative}
+.time-chips input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.time-chips span{display:grid;place-items:center;height:100%;min-height:2.75rem;padding:var(--space-1) var(--space-2);text-align:center;font-size:var(--text-small);line-height:1.25;border:1.5px solid transparent;border-radius:.625rem;pointer-events:none;transition:transform var(--duration-press) var(--ease-spring),background-color var(--duration-press)}
+.time-chips input:active+span{transform:scale(.96);transition-duration:0s}
+/* the ring keeps the choice visible at 3:1, which the white thumb alone does not */
+.time-chips input:checked+span{background:var(--thumb);border-color:var(--link);font-weight:600;box-shadow:0 2px 6px rgb(0 0 0/.12)}
+.time-chips input:focus-visible+span{outline:3px solid var(--link);outline-offset:2px}
+
+/* layout: one column first */
+main{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;max-width:32rem;margin:0 auto;
+  padding:env(safe-area-inset-top) max(min(var(--space-4),5vw),env(safe-area-inset-right)) 0 max(min(var(--space-4),5vw),env(safe-area-inset-left))}
+.detail-pane{display:contents}
+section{display:flex;flex-direction:column;flex:1;gap:var(--space-4);min-width:0;padding-bottom:max(var(--space-4),env(safe-area-inset-bottom))}
+.top-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);padding-top:var(--space-2);min-height:3.25rem}
+.top-bar.align-end{justify-content:flex-end}
+.top-bar h1{min-width:0}
+.brand{display:flex;align-items:center;gap:var(--space-2);font-weight:600}
+.brand img{width:1.75rem;height:1.75rem}
+.entry-screen>h1{margin-top:var(--space-4)}
+/* no top bar here, so leave room for the banner */
+#loading{padding-top:8rem;text-align:center}
+.router-status{color:var(--ink);font-weight:600}
+#pass-list{gap:var(--space-3);padding-bottom:0}
+#pass-list .top-bar{padding-top:var(--space-5);gap:var(--space-1)}
+#pass-list h1{font-size:min(var(--text-large),9vw)}
+.top-actions{display:flex;margin-right:calc(-1 * var(--space-2))}
+#pass-summary{margin-top:calc(-1 * var(--space-2));font-size:var(--text-small);font-variant-numeric:tabular-nums}
+
+/* pass list */
+#pass-items{align-self:stretch;background:var(--surface);border-radius:var(--radius-medium)}
+#pass-items>li{position:relative}
+.pass-row{padding:var(--space-2) var(--space-4) var(--space-3)}
+.pass-summary-button{display:grid;justify-content:stretch;justify-items:start;grid-template-columns:100%;width:100%;padding:var(--space-1) 0;row-gap:2px;line-height:1.35;font-weight:400;text-align:left}
+/* like a field: the ring goes round the row, not through its text */
+.pass-summary-button:focus-visible{outline:none}
+.pass-row:has(.pass-summary-button:focus-visible){outline:2px solid var(--link);outline-offset:-2px;border-radius:var(--radius-medium)}
+.pass-summary-button:disabled{opacity:1}
+.pass-name{font-size:var(--text-subtitle);font-weight:600;letter-spacing:-.012em;overflow-wrap:anywhere}
+.pass-time{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-small);font-variant-numeric:tabular-nums}
+.pass-time::before{content:"";flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--active)}
+.pass-end{font-size:var(--text-caption);color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.expiring .pass-time{color:var(--warning);font-weight:600}
+.expiring .pass-time::before{background:var(--warning)}
+.pending .pass-time::before{background:none;border:1.5px solid var(--ink-muted)}
+.overdue .pass-time,.overdue .pass-end{color:var(--danger);font-weight:600}
+.overdue .pass-time::before{background:var(--danger);border:0}
+.pass-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);margin-top:var(--space-2)}
+.pass-actions button{font-size:var(--text-small)}
+.pass-actions .destructive-text{margin-left:auto;padding-inline:var(--space-2);justify-content:flex-end}
+.pass-actions .destructive-text:not(.awaiting-confirm){padding-right:0}
+.empty-state{padding:var(--space-6) var(--space-5);text-align:center}
+.empty-state h2{margin-bottom:var(--space-2)}
+
+/* bottom action bar, within thumb reach: a floating bar, so it is a material */
+.action-bar{position:sticky;bottom:0;margin:auto calc(-1 * min(var(--space-4),5vw)) 0;padding:var(--space-3) min(var(--space-4),5vw) max(var(--space-4),env(safe-area-inset-bottom));display:grid;gap:var(--space-2);text-align:center;
+  background:color-mix(in srgb,var(--bg) 85%,transparent);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material)}
+/* ink, not muted: whatever scrolls behind the material, it stays readable */
+.action-bar p{font-size:var(--text-small);color:var(--ink)}
+kbd{display:none;font:600 var(--text-caption) system-ui,sans-serif;border:1px solid currentColor;border-radius:.3rem;padding:0 .4em}
+
+/* the pass: the one thing this app hands to someone else */
+.pass-card{width:100%;max-width:24rem;margin-inline:auto;display:flex;flex-direction:column;gap:var(--space-3);padding-bottom:var(--space-4);background:var(--surface);border-radius:var(--radius-large);box-shadow:var(--shadow-pass);overflow:hidden}
+.pass-head{padding:var(--space-4) var(--space-5) 0;text-align:center}
+.pass-head h1{font-size:min(var(--text-title),9vw);overflow-wrap:anywhere}
+.qr-tile{display:grid;place-items:center;align-self:center;width:calc(100% - 2 * var(--space-4));max-width:max(12rem,48svh);aspect-ratio:1;margin-top:var(--space-1);background:#fff;color:#1d1d1f;border-radius:var(--radius-medium);overflow:hidden;text-align:center}
+.qr-tile img{display:block;width:100%;height:100%;image-rendering:pixelated;animation:fade var(--duration-move) var(--ease-spring)}
+.pass-hint{font-size:var(--text-caption);text-align:center;padding-inline:var(--space-4)}
+dl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:var(--space-3);margin-inline:var(--space-5);padding-top:var(--space-3);border-top:1px solid var(--separator)}
+dl div:last-child{text-align:right}
+dt{font-size:var(--text-caption);color:var(--ink-muted)}
+dd{font-size:min(var(--text-subtitle),5vw);font-weight:600;letter-spacing:-.012em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pass-card.expiring #card-time{color:var(--warning)}
+.pass-card.overdue #card-time{color:var(--danger)}
+.pass-aside{display:grid;gap:var(--space-3);margin-top:auto;text-align:center;font-size:var(--text-small)}
+.pass-aside button{font-size:var(--text-body)}
+#no-selection{text-align:center}
+
+.settings-group{display:flex;flex-direction:column;gap:var(--space-3)}
+.settings-group h2{padding-inline:var(--space-4);font-size:var(--text-body)}
+.settings-group>.hint{padding-inline:var(--space-4)}
+.settings-group .group input[type]{flex:0 1 6.5rem;text-align:right;padding-right:var(--space-4);font-size:var(--text-body);letter-spacing:normal}
+.settings-group .group>label>span{flex:1 1 0;min-width:8rem;padding-block:var(--space-1)}
+.panel:not([hidden]),.entry-screen:not([hidden]){animation:enter var(--duration-move) var(--ease-spring)}
+
+/* messages stay on screen wherever you have scrolled */
+.banners{position:fixed;z-index:2;left:0;right:0;top:env(safe-area-inset-top);display:grid;justify-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-4);pointer-events:none}
+.banners>*{max-width:30rem;padding:var(--space-3) var(--space-4);border-radius:var(--radius-large);background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border:1px solid var(--separator);box-shadow:var(--shadow-float);color:var(--ink);font-size:var(--text-small);animation:drop var(--duration-move) var(--ease-spring)}
+.banners .error-banner{display:flex;align-items:center;gap:var(--space-2);padding-block:var(--space-1);padding-right:var(--space-1);color:var(--danger);font-weight:600;pointer-events:auto}
+.error-banner .icon-button{color:inherit}
+.busy-banner{display:flex;align-items:center;gap:var(--space-3)}
+.busy-banner i{flex:none;width:1.25rem;height:1.25rem;border-radius:50%;border:2.5px solid var(--link);border-right-color:transparent;animation:spin .8s linear infinite}
+
+/* short screens, and very large text: nothing is pinned over the content */
+@media (max-height:34rem){.action-bar{position:static;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* iPad: list and pass side by side. In rem, so large text falls back to one column. */
+@media (min-width:46rem) and (min-height:30rem){
+  body:not(.split) main{justify-content:center}
+  body:not(.split) main>.entry-screen,body:not(.split) .detail-pane>section{flex:none}
+  body.split main{flex-direction:row;max-width:none;height:100vh;height:100dvh;min-height:0;padding:0}
+  body.split #pass-list{flex:none;width:20rem;overflow-y:auto;border-right:1px solid var(--separator);padding:env(safe-area-inset-top) var(--space-4) 0 max(var(--space-4),env(safe-area-inset-left))}
+  body.split .detail-pane{display:flex;flex:1;min-width:0;flex-direction:column;overflow-y:auto;padding:env(safe-area-inset-top) max(var(--space-5),env(safe-area-inset-right)) 0 var(--space-5)}
+  /* auto margins centre the content and still let it scroll when it is taller than the screen */
+  body.split .detail-pane>section{flex:none;width:100%;max-width:28rem;margin:auto;padding-block:var(--space-5)}
+  body.split #pass-list .top-bar h1{font-size:var(--text-title)}
+  body.split #pass-detail .top-bar{display:none}
+  body.split #no-selection{align-items:center}
+  body.split #pass-detail .pass-aside{margin-top:0}
+  body.split .action-bar{margin-inline:0;padding-inline:0}
+  body.split .panel .action-bar{position:static;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  body.split .qr-tile{max-width:max(12rem,calc(100dvh - 20rem))}
+  body.split .pass-actions{display:none}
+  /* an unconfirmed pass has no card to open, so it keeps its own Revoke */
+  body.split .pass-row.pending .pass-actions{display:flex}
+  .pass-row.pending .secondary{display:none}
+  body.split .pass-row[aria-current=true]{background:var(--tint);--ink-muted:var(--ink)}
+  body.split #pass-items>li:first-child{border-radius:var(--radius-medium) var(--radius-medium) 0 0}
+  body.split #pass-items>li:last-child{border-radius:0 0 var(--radius-medium) var(--radius-medium)}
+  body.split #pass-items>li:only-child{border-radius:var(--radius-medium)}
+  /* one filled button per screen: while the pane holds a form, its button is the one */
+  body.split main:has(#new-pass:not([hidden]),#settings:not([hidden])) #new-pass-button{background:var(--tint);color:var(--link)}
+}
+@media (min-width:75rem){
+  body.split #pass-list{width:24rem;padding-inline:var(--space-6)}
+}
+@media (min-width:75rem) and (hover:hover) and (pointer:fine){kbd{display:inline}}
+
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes fade{from{opacity:0}}
+@keyframes enter{from{opacity:0;transform:translateY(.75rem)}}
+@keyframes drop{from{opacity:0;transform:translateY(-.75rem) scale(.96)}}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important}
+  button:active,.time-chips input:active+span{transform:none!important}
+  .panel:not([hidden]),.entry-screen:not([hidden]),.banners>*{animation-name:fade}
+  .busy-banner i{animation:none}
+}
+@media (prefers-reduced-transparency:reduce){
+  .action-bar,body.split .action-bar{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .banners>*{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media (prefers-contrast:more){
+  :root{--ink-muted:var(--ink);--separator:var(--border-input)}
+  .group,#pass-items,.pass-card,.neutral,.secondary,.destructive,.time-chips{border:1px solid var(--border-input)}
+  .action-bar{background:var(--bg)}
+  .banners>*{background:var(--surface);border-color:currentColor}
+}

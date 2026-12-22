@@ -1,0 +1,162 @@
+package router
+
+import (
+	"crypto/md5"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"golang.org/x/net/html"
+)
+
+// This file drives the Airtel AOT5221ZY through the same pages its web admin uses.
+// The spare networks are on Wireless > More AP.
+var airtelAOT5221ZY = Driver{
+	Model:            "Airtel AOT5221ZY",
+	matchesLoginPage: func(page string) bool { return strings.Contains(page, "AOT5221ZY") },
+	signIn:           airtelSignIn,
+}
+
+// airtelRouter is a signed-in Airtel AOT5221ZY.
+type airtelRouter struct{ c *routerClient }
+
+// sessionIDPattern finds the one-time id the sign-in page mixes into the password hash.
+var sessionIDPattern = regexp.MustCompile(`var sid = '(\w+)'`)
+
+// airtelSignIn repeats what the sign-in page does in the browser, then reads a protected
+// page to find out whether it worked.
+func airtelSignIn(c *routerClient, loginPage, user, password string) (Router, error) {
+	sid := sessionIDPattern.FindStringSubmatch(loginPage)
+	if sid == nil {
+		return nil, errors.New("The router's sign-in page has changed. Nothing was sent.")
+	}
+	if _, err := c.fetchPage("/cgi-bin/login_advance.cgi", url.Values{
+		"Loginuser": {user}, "LoginPasswordValue": {loginHash(password, sid[1])},
+		"LoginSidValue": {sid[1]}, "submitValue": {"1"}, "Prestige_Login": {"Login"},
+	}); err != nil {
+		return nil, err
+	}
+	a := &airtelRouter{c}
+	if _, _, err := a.readSlot(1); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// encodeLikeLoginPage matches the sign-in page: percent-encoding with lowercase hex.
+func encodeLikeLoginPage(s string) string {
+	const safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-~!*'()"
+	var b strings.Builder
+	for _, ch := range []byte(s) {
+		if strings.IndexByte(safe, ch) >= 0 {
+			b.WriteByte(ch)
+		} else {
+			fmt.Fprintf(&b, "%%%02x", ch)
+		}
+	}
+	return b.String()
+}
+
+// loginHash is what the sign-in page sends instead of the password.
+func loginHash(password, sid string) string {
+	sum := md5.Sum([]byte(encodeLikeLoginPage(password) + ":" + sid))
+	return hex.EncodeToString(sum[:])
+}
+
+// parseInputs returns the attributes of every named <input> on the page.
+func parseInputs(page string) map[string]map[string]string {
+	found := map[string]map[string]string{}
+	tokenizer := html.NewTokenizer(strings.NewReader(page))
+	for {
+		switch tokenizer.Next() {
+		case html.ErrorToken:
+			return found
+		case html.StartTagToken, html.SelfClosingTagToken:
+			token := tokenizer.Token()
+			if token.Data != "input" {
+				continue
+			}
+			attrs := map[string]string{}
+			for _, attribute := range token.Attr {
+				attrs[attribute.Key] = attribute.Val
+			}
+			if attrs["name"] != "" {
+				found[attrs["name"]] = attrs
+			}
+		}
+	}
+}
+
+// scriptValue reads `.name.value = decodeURIComponent("...")` from the page script.
+func scriptValue(page, name string) string {
+	m := regexp.MustCompile(name + `\.value = decodeURIComponent\("([^"]*)"\)`).FindStringSubmatch(page)
+	if m == nil {
+		return ""
+	}
+	v, err := url.PathUnescape(m[1])
+	if err != nil {
+		return m[1]
+	}
+	return v
+}
+
+// SlotCount implements Router: the model has three spare networks.
+func (a *airtelRouter) SlotCount() int { return 3 }
+
+// readSlot loads one network's edit page. It returns ErrSession when the router shows
+// anything else, and the form inputs that a write has to send back.
+func (a *airtelRouter) readSlot(slot int) (Network, map[string]map[string]string, error) {
+	page, err := a.c.fetchPage("/cgi-bin/wlan_moreap_edit.cgi?EditSSIDIdx="+strconv.Itoa(slot), nil)
+	if err != nil {
+		return Network{}, nil, err
+	}
+	inputs := parseInputs(page)
+	box, ok := inputs["APOn"]
+	if !ok || !strings.Contains(page, "moreap_edit") {
+		return Network{}, nil, ErrSession
+	}
+	_, on := box["checked"]
+	return Network{On: on, SSID: scriptValue(page, "OldSSID"), Key: scriptValue(page, "OldWPAKey")}, inputs, nil
+}
+
+// ReadNetwork implements Router.
+func (a *airtelRouter) ReadNetwork(slot int) (Network, error) {
+	n, _, err := a.readSlot(slot)
+	return n, err
+}
+
+// WriteNetwork submits the edit form, then reads it back to see that it was applied.
+func (a *airtelRouter) WriteNetwork(slot int, n Network, minutes int) error {
+	_, inputs, err := a.readSlot(slot)
+	if err != nil {
+		return err
+	}
+	index, count := inputs["CurSSIDIdx"]["value"], inputs["BssidNum"]["value"]
+	if index != strconv.Itoa(slot) || count == "" {
+		return errors.New("The router page is not what Hop-on expects. Nothing was changed.")
+	}
+	apOn := "0"
+	if n.On {
+		apOn = "1"
+	}
+	// The connection can drop while Wi-Fi restarts, so the read-back below is the real verdict.
+	_, postErr := a.c.fetchPage("/cgi-bin/wlan_moreAP.cgi", url.Values{
+		"IsDelSSID": {"0"}, "saveflag": {"1"}, "APOn": {apOn}, "SSID": {n.SSID}, "HideSSID": {"0"},
+		"WEP_Key1": {""}, "AuthMode": {"WPA2PSK"}, "PreSharedKey": {n.Key}, "DefWEPKey": {"1"},
+		"EncrypTypeMode": {"AES"}, "CurSecurityMode": {"3"}, "AutoWepKey": {"0"},
+		"CurSSIDIdx": {index}, "BssidNum": {count}, "WPA2_Pre_Authentication": {"0"},
+		"Group_Key_Update_Timer": {"86400"}, "timeLimit": {strconv.Itoa(minutes)},
+	})
+	after, _, err := a.readSlot(slot)
+	if err != nil {
+		return errors.Join(postErr, err)
+	}
+	if after.On != n.On || (n.On && (after.Key != n.Key || after.SSID != n.SSID)) {
+		return errors.New("The router did not apply the change. Check its Wireless > More AP page.")
+	}
+	return nil
+}
