@@ -15,9 +15,9 @@ Hop-on adds a second Wi-Fi name to your router, just for guests. They scan a QR 
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-2a41cc)](LICENSE)
 ![Router: Airtel AOT5221ZY](https://img.shields.io/badge/router-Airtel%20AOT5221ZY-555)
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Security](#security-and-privacy) · [Troubleshooting](#troubleshooting) · [Contributing](CONTRIBUTING.md)
+[What you can do](#what-you-can-do) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Security](#security-and-privacy) · [Troubleshooting](#troubleshooting) · [Contributing](CONTRIBUTING.md)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/demo-dark.webp"><img src="assets/demo-light.webp" alt="Demo: sign in to the router, create passes named Board game session and Study group, one with a custom time limit, show their QR codes, then revoke one with two clicks" width="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/demo-dark.webp"><img src="assets/demo-light.webp" alt="Demo: sign in to the router, create a pass for a board game session, then a 5 GHz pass for a study group with a custom time limit, show a password, add an hour, and revoke a pass with two clicks" width="800"></picture>
 
 </div>
 
@@ -33,14 +33,24 @@ With Hop-on:
 
 Hop-on is not a phone app or a new router. It is a small program that runs on a computer at home and changes your router's settings for you.
 
-## Good to know
+## What you can do
 
-- You can have up to 3 passes at once, for example one per group.
-- Guests see a network called `Hop-on 1`, `2` or `3`, not the name you gave the pass.
-- A pass lasts from 5 minutes to 7 days, or until you switch it off. Keep the computer running so Hop-on can switch it off on time.
-- You can manage passes from your phone on your home Wi-Fi, using a 6-digit PIN.
-- There is no cloud service, account or tracking.
-- It works with one router so far, the Airtel AOT5221ZY.
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/phone-dark.webp"><img src="assets/phone-light.webp" alt="Three phone screens: the list of passes, a pass with its QR code and time left, and the New pass form with time limits and a choice of 2.4 or 5 GHz" width="800"></picture>
+
+</div>
+
+- **Make a pass** for 30 minutes, 1, 3, 6 or 24 hours, your own length from 5 minutes to 7 days, or until you revoke it.
+- **Choose the band.** 2.4 GHz works with everything. 5 GHz is faster for newer devices.
+- **Share it** as a QR code, or show or copy the password for a device that cannot scan.
+- **Add 1 hour** to a pass that is running out, or **revoke** it at once.
+- **Run it from your phone** on your home Wi-Fi, with a 6-digit PIN. On an iPhone or iPad, **Share > Add to Home Screen** gives it an icon.
+- **Trust what you see.** A pass shows as on or off only after the router confirms it, and Hop-on reads the router again every 5 minutes.
+
+On the supported router you can have 6 passes at once, 3 on each band. There is no cloud service, account or tracking.
+
+Guests see a network named like `Hop-on 1 K7Q`, with `5G` added on 5 GHz, not the name you gave the pass. Every pass gets a new ending, so a phone or laptop that joined an earlier one does not try its old password.
 
 ## Supported router
 
@@ -83,7 +93,7 @@ Then:
 
 1. Open http://127.0.0.1:8765 on that computer.
 2. Sign in with your router's admin username and password. They are often on a sticker on the router, and are not the same as your Wi-Fi password.
-3. Choose **New pass**, give it a name and a time limit, and share the QR code.
+3. Choose **New pass**, give it a name, a time limit and a band, and share the QR code.
 
 **To use your phone:** open **Settings**, set a 6-digit PIN, then open the address shown there.
 
@@ -91,9 +101,11 @@ Read [Before you use it](#before-you-use-it) first.
 
 ## Before you use it
 
-- Your router can run three extra Wi-Fi networks besides your main one. Each pass uses one of them and **replaces its name and password**. Hop-on leaves alone any that are already switched on. Passes use the 2.4 GHz band, not 5 GHz.
+- **A pass replaces the name and password** of one of your router's spare networks. Hop-on leaves alone any that are already switched on, and counts them as taken.
+- **Keep the computer on, with Hop-on running and signed in.** That is how a timed pass gets switched off. On 2.4 GHz the router also has its own timer as a backup. On 5 GHz it has none, so only Hop-on ends the pass.
+- **Making or revoking a pass can restart the router's Wi-Fi**, so devices on it may drop for a few seconds.
+- **If you use mesh Wi-Fi (EasyMesh)**, it may use one of the 5 GHz spares. Leave that one switched on and Hop-on will not touch it.
 - **Check whether guests can reach your own devices.** Join a pass yourself, then open `http://192.168.1.1`. If your router's page loads, guests can reach your home network, including Hop-on's PIN screen.
-- **Keep the computer on, with Hop-on running and signed in.** That is how a timed pass gets switched off. If the computer is off or asleep, Hop-on cannot do it.
 - What others do on your connection can be traced to you, so share only with people you trust.
 - Never charge for access, and check your internet provider's terms.
 
@@ -140,6 +152,39 @@ Then open http://127.0.0.1:8765 on your computer. Hop-on may stop when you close
 
 Hop-on is developed on macOS. It has not been run on other systems.
 
+### Start it with the computer
+
+Hop-on can start by itself, but you still sign in to the router after every restart, because the password is never saved. Replace `/full/path/to/hopon` below.
+
+On a Mac, save this as `~/Library/LaunchAgents/hopon.plist`, then log out and in:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>Label</key><string>hopon</string>
+  <key>ProgramArguments</key><array><string>/full/path/to/hopon</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict></plist>
+```
+
+On Linux or a Raspberry Pi, save this as `~/.config/systemd/user/hopon.service`:
+
+```ini
+[Service]
+ExecStart=/full/path/to/hopon
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user enable --now hopon
+```
+
+On a Pi that nobody logs in to, also run `loginctl enable-linger`.
+
 </details>
 
 ## Security and privacy
@@ -162,14 +207,16 @@ Hop-on is developed on macOS. It has not been run on other systems.
 | "Router sign-in failed, or another admin session is open" | Check the login, and sign out of the router's own admin page. **The router locks after 3 wrong tries** |
 | "This router is not supported yet" | Only the model above works for now |
 | "The router's security certificate has changed" | If you reset or updated the router, delete `router-certificate.json` from the data folder |
-| "All spare networks are in use" | Revoke a pass, or switch off a spare network you turned on yourself |
+| "All spare 2.4 GHz networks are in use" (or 5 GHz) | Revoke a pass, choose the other band, or switch off a spare network you turned on yourself |
+| "The router did not confirm the new pass" | The computer may have lost Wi-Fi while the router restarted it. Reconnect, then choose **Check again** (the round arrow) |
+| A guest device says the password is wrong | Forget the network on that device, then scan the code again |
 | Your phone stopped connecting | The computer's address may have changed. Open the new one, shown in **Settings** |
 
 </details>
 
 ## Ideas, not built yet
 
-Seeing and blocking connected devices, changing your main Wi-Fi settings, 5 GHz passes, different access for family members, starting with the computer, and other routers such as Jio's.
+Seeing and blocking connected devices, changing your main Wi-Fi settings, different access for family members, and other routers such as Jio's.
 
 ## Contributing
 

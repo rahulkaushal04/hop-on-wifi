@@ -17,7 +17,7 @@
   --shadow-pass:0 1px 3px rgb(0 0 0/.08),0 12px 32px rgb(0 0 0/.12);--shadow-float:0 8px 28px rgb(0 0 0/.16);
   --material:blur(20px) saturate(180%);
   /* motion: critically damped, no overshoot */
-  --duration-press:150ms;--duration-move:340ms;--ease-spring:cubic-bezier(.32,.72,0,1);
+  --duration-press:150ms;--duration-move:240ms;--ease-spring:cubic-bezier(.32,.72,0,1);
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#000;--surface:#1c1c1e;--ink:#f5f5f7;--ink-muted:#98989d;
@@ -49,12 +49,11 @@ button:disabled{opacity:.4;cursor:default}
 button.primary:disabled{opacity:1;background:var(--fill);color:var(--ink-muted)}
 @media (hover:hover){button:hover:not(:disabled){filter:brightness(.95)}}
 .primary{width:100%;min-height:3.125rem;font-weight:600;background:var(--accent);color:var(--on-accent)}
-.secondary{background:var(--tint);color:var(--link)}
 .destructive{background:var(--danger-tint);color:var(--danger)}
-.destructive-text{color:var(--danger)}
 .text-button{color:var(--link);padding-inline:var(--space-2);gap:var(--space-1);font-weight:400}
 .neutral{background:var(--surface);color:var(--link)}
 .icon-button{padding:0;color:var(--link);border-radius:50%}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 button.awaiting-confirm{background:var(--danger);color:var(--on-danger);font-weight:600}
 
 /* forms */
@@ -87,6 +86,7 @@ label.field{font-weight:600}
 
 /* time limit: a segmented control, two rows on every width so no label is squeezed */
 .time-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(6rem,28%),1fr));gap:2px;padding:2px;background:var(--fill);border-radius:var(--radius-medium)}
+.band-chips{grid-template-columns:1fr}
 .time-chips label{position:relative}
 .time-chips label:last-child:nth-child(3n+1){grid-column:1/-1}
 .custom-time{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3)}
@@ -121,9 +121,10 @@ section{display:flex;flex-direction:column;flex:1;gap:var(--space-4);min-width:0
 /* pass list */
 #pass-items{align-self:stretch;background:var(--surface);border-radius:var(--radius-medium)}
 #pass-items>li{position:relative}
-.pass-row{padding:var(--space-2) var(--space-4) var(--space-3)}
-.pass-summary-button{display:grid;justify-content:stretch;justify-items:start;grid-template-columns:100%;width:100%;padding:var(--space-1) 0;row-gap:2px;line-height:1.35;font-weight:400;text-align:left}
-/* like a field: the ring goes round the row, not through its text */
+.pass-summary-button{display:grid;justify-content:stretch;justify-items:start;grid-template-columns:100%;width:100%;padding:var(--space-3) var(--space-7) var(--space-3) var(--space-4);row-gap:2px;line-height:1.35;font-weight:400;text-align:left;position:relative}
+/* a chevron says the row opens */
+.pass-summary-button:not(:disabled)::after{content:"";position:absolute;right:var(--space-5);top:50%;width:.55rem;height:.55rem;border:solid var(--ink-muted);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
+/* like a field: the ring goes round the row */
 .pass-summary-button:focus-visible{outline:none}
 .pass-row:has(.pass-summary-button:focus-visible){outline:2px solid var(--link);outline-offset:-2px;border-radius:var(--radius-medium)}
 .pass-summary-button:disabled{opacity:1}
@@ -136,10 +137,7 @@ section{display:flex;flex-direction:column;flex:1;gap:var(--space-4);min-width:0
 .pending .pass-time::before{background:none;border:1.5px solid var(--ink-muted)}
 .overdue .pass-time,.overdue .pass-end{color:var(--danger);font-weight:600}
 .overdue .pass-time::before{background:var(--danger);border:0}
-.pass-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);margin-top:var(--space-2)}
-.pass-actions button{font-size:var(--text-small)}
-.pass-actions .destructive-text{margin-left:auto;padding-inline:var(--space-2);justify-content:flex-end}
-.pass-actions .destructive-text:not(.awaiting-confirm){padding-right:0}
+.unwatched .pass-time::before{background:var(--ink-muted);border:0}
 .empty-state{padding:var(--space-6) var(--space-5);text-align:center}
 .empty-state h2{margin-bottom:var(--space-2)}
 
@@ -157,14 +155,19 @@ kbd{display:none;font:600 var(--text-caption) system-ui,sans-serif;border:1px so
 .qr-tile{display:grid;place-items:center;align-self:center;width:calc(100% - 2 * var(--space-4));max-width:max(12rem,48svh);aspect-ratio:1;margin-top:var(--space-1);background:#fff;color:#1d1d1f;border-radius:var(--radius-medium);overflow:hidden;text-align:center}
 .qr-tile img{display:block;width:100%;height:100%;image-rendering:pixelated;animation:fade var(--duration-move) var(--ease-spring)}
 .pass-hint{font-size:var(--text-caption);text-align:center;padding-inline:var(--space-4)}
-dl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:var(--space-3);margin-inline:var(--space-5);padding-top:var(--space-3);border-top:1px solid var(--separator)}
-dl div:last-child{text-align:right}
+dl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-3);margin-inline:var(--space-5);padding-top:var(--space-3);border-top:1px solid var(--separator)}
+dl div:last-child{text-align:right;margin-left:auto} /* stays right when a long name wraps it */
 dt{font-size:var(--text-caption);color:var(--ink-muted)}
-dd{font-size:min(var(--text-subtitle),5vw);font-weight:600;letter-spacing:-.012em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+dd{font-size:var(--text-subtitle);font-weight:600;letter-spacing:-.012em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .pass-card.expiring #card-time{color:var(--warning)}
 .pass-card.overdue #card-time{color:var(--danger)}
 .pass-aside{display:grid;gap:var(--space-3);margin-top:auto;text-align:center;font-size:var(--text-small)}
 .pass-aside button{font-size:var(--text-body)}
+.button-row{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.button-row button{flex:1 1 9rem}
+.key{font:600 var(--text-subtitle) ui-monospace,monospace;color:var(--ink);overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+#phone-qr{max-width:14rem}
+#phone-help{overflow-wrap:anywhere}
 #no-selection{text-align:center}
 
 .settings-group{display:flex;flex-direction:column;gap:var(--space-3)}
@@ -175,7 +178,8 @@ dd{font-size:min(var(--text-subtitle),5vw);font-weight:600;letter-spacing:-.012e
 .panel:not([hidden]),.entry-screen:not([hidden]){animation:enter var(--duration-move) var(--ease-spring)}
 
 /* messages stay on screen wherever you have scrolled */
-.banners{position:fixed;z-index:2;left:0;right:0;top:env(safe-area-inset-top);display:grid;justify-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-4);pointer-events:none}
+.banners{position:sticky;z-index:2;top:env(safe-area-inset-top);display:grid;justify-items:center;gap:var(--space-2);padding:0 max(var(--space-4),env(safe-area-inset-right)) 0 max(var(--space-4),env(safe-area-inset-left));pointer-events:none}
+.banners>*{margin-top:var(--space-2)}
 .banners>*{max-width:30rem;padding:var(--space-3) var(--space-4);border-radius:var(--radius-large);background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border:1px solid var(--separator);box-shadow:var(--shadow-float);color:var(--ink);font-size:var(--text-small);animation:drop var(--duration-move) var(--ease-spring)}
 .banners .error-banner{display:flex;align-items:center;gap:var(--space-2);padding-block:var(--space-1);padding-right:var(--space-1);color:var(--danger);font-weight:600;pointer-events:auto}
 .error-banner .icon-button{color:inherit}
@@ -187,6 +191,7 @@ dd{font-size:min(var(--text-subtitle),5vw);font-weight:600;letter-spacing:-.012e
 
 /* iPad: list and pass side by side. In rem, so large text falls back to one column. */
 @media (min-width:46rem) and (min-height:30rem){
+  .banners{position:fixed;left:0;right:0}
   body:not(.split) main{justify-content:center}
   body:not(.split) main>.entry-screen,body:not(.split) .detail-pane>section{flex:none}
   body.split main{flex-direction:row;max-width:none;height:100vh;height:100dvh;min-height:0;padding:0}
@@ -194,6 +199,8 @@ dd{font-size:min(var(--text-subtitle),5vw);font-weight:600;letter-spacing:-.012e
   body.split .detail-pane{display:flex;flex:1;min-width:0;flex-direction:column;overflow-y:auto;padding:env(safe-area-inset-top) max(var(--space-5),env(safe-area-inset-right)) 0 var(--space-5)}
   /* auto margins centre the content and still let it scroll when it is taller than the screen */
   body.split .detail-pane>section{flex:none;width:100%;max-width:28rem;margin:auto;padding-block:var(--space-5)}
+  /* forms start at the top, so showing more fields does not move what is already there */
+  body.split .detail-pane>.panel{margin-block:0}
   body.split #pass-list .top-bar h1{font-size:var(--text-title)}
   body.split #pass-detail .top-bar{display:none}
   body.split #no-selection{align-items:center}
@@ -201,16 +208,28 @@ dd{font-size:min(var(--text-subtitle),5vw);font-weight:600;letter-spacing:-.012e
   body.split .action-bar{margin-inline:0;padding-inline:0}
   body.split .panel .action-bar{position:static;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   body.split .qr-tile{max-width:max(12rem,calc(100dvh - 20rem))}
-  body.split .pass-actions{display:none}
-  /* an unconfirmed pass has no card to open, so it keeps its own Revoke */
-  body.split .pass-row.pending .pass-actions{display:flex}
-  .pass-row.pending .secondary{display:none}
   body.split .pass-row[aria-current=true]{background:var(--tint);--ink-muted:var(--ink)}
   body.split #pass-items>li:first-child{border-radius:var(--radius-medium) var(--radius-medium) 0 0}
   body.split #pass-items>li:last-child{border-radius:0 0 var(--radius-medium) var(--radius-medium)}
   body.split #pass-items>li:only-child{border-radius:var(--radius-medium)}
   /* one filled button per screen: while the pane holds a form, its button is the one */
   body.split main:has(#new-pass:not([hidden]),#settings:not([hidden])) #new-pass-button{background:var(--tint);color:var(--link)}
+}
+/* room for a bigger card, to be scanned across a table */
+@media (min-width:46rem) and (min-height:60rem){
+  body.split #pass-detail{max-width:32rem}
+  body.split #pass-detail .pass-card{max-width:32rem}
+}
+/* a phone on its side: card on the left, actions beside it, nothing to scroll to */
+@media (orientation:landscape) and (max-height:30rem) and (min-width:36rem){
+  body.split main,main:has(#pass-detail:not([hidden])){max-width:52rem}
+  #pass-detail:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:var(--space-4)}
+  #pass-detail>.top-bar{grid-column:1/-1}
+  #pass-detail .pass-card{gap:var(--space-1);padding-bottom:var(--space-2);align-self:start}
+  #pass-detail .pass-head{padding-top:var(--space-2)}
+  #pass-detail .qr-tile{max-width:max(9rem,calc(100dvh - 14rem))}
+  #pass-detail .pass-hint{display:none}
+  #pass-detail .pass-aside{margin:0;align-content:start;gap:var(--space-2)}
 }
 @media (min-width:75rem){
   body.split #pass-list{width:24rem;padding-inline:var(--space-6)}
@@ -221,6 +240,7 @@ dd{font-size:min(var(--text-subtitle),5vw);font-weight:600;letter-spacing:-.012e
 @keyframes fade{from{opacity:0}}
 @keyframes enter{from{opacity:0;transform:translateY(.75rem)}}
 @keyframes drop{from{opacity:0;transform:translateY(-.75rem) scale(.96)}}
+body[data-keyboard] :is(.panel,.entry-screen,.qr-tile img){animation:none}
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important}
   button:active,.time-chips input:active+span{transform:none!important}
@@ -233,7 +253,7 @@ dd{font-size:min(var(--text-subtitle),5vw);font-weight:600;letter-spacing:-.012e
 }
 @media (prefers-contrast:more){
   :root{--ink-muted:var(--ink);--separator:var(--border-input)}
-  .group,#pass-items,.pass-card,.neutral,.secondary,.destructive,.time-chips{border:1px solid var(--border-input)}
+  .group,#pass-items,.pass-card,.neutral,.destructive,.time-chips{border:1px solid var(--border-input)}
   .action-bar{background:var(--bg)}
   .banners>*{background:var(--surface);border-color:currentColor}
 }

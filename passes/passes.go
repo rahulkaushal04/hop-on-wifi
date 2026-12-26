@@ -45,7 +45,9 @@ type Pass struct {
 type Snapshot struct {
 	SignedIn  bool      `json:"signedIn"`
 	Passes    []Pass    `json:"passes"`
-	MaxPasses int       `json:"max"`
+	MaxPasses int       `json:"max"`    // spare networks on the router; 0 while signed out
+	Others    int       `json:"others"` // how many of those the owner switched on without Hop-on
+	Has5GHz   bool      `json:"has5GHz"`
 	CheckedAt time.Time `json:"checkedAt,omitzero"`
 }
 
@@ -60,10 +62,12 @@ type Manager struct {
 	routerUser, routerPassword string         // memory only, never written to disk
 	keys                       map[int]string // Wi-Fi key by slot, memory only
 	passes                     []Pass
+	others                     int // spare networks on that are not passes
 
-	viewMu   sync.Mutex // guards snapshot, qrTexts and changed, so screens load while the router is busy
+	viewMu   sync.Mutex // guards snapshot, qrTexts, keyTexts and changed, so screens load while the router is busy
 	snapshot Snapshot
 	qrTexts  map[int]string // QR text of each confirmed pass
+	keyTexts map[int]string // Wi-Fi key of each confirmed pass
 	changed  chan struct{}
 }
 
@@ -107,15 +111,17 @@ func (m *Manager) publishLocked() {
 	defer m.viewMu.Unlock()
 	m.snapshot.SignedIn = m.session != nil
 	m.snapshot.Passes = append([]Pass{}, m.passes...)
-	m.qrTexts = map[int]string{}
+	m.qrTexts, m.keyTexts = map[int]string{}, map[int]string{}
 	for _, p := range m.passes {
 		if !p.Pending && m.keys[p.Slot] != "" {
 			m.qrTexts[p.Slot] = wifiQRText(p.SSID, m.keys[p.Slot])
+			m.keyTexts[p.Slot] = m.keys[p.Slot]
 		}
 	}
-	m.snapshot.MaxPasses = 3
+	m.snapshot.MaxPasses, m.snapshot.Others, m.snapshot.Has5GHz = 0, 0, false
 	if m.session != nil {
-		m.snapshot.MaxPasses = m.session.SlotCount()
+		m.snapshot.MaxPasses, m.snapshot.Others = m.session.SlotCount(), m.others
+		m.snapshot.Has5GHz = m.session.FiveGHz(m.session.SlotCount()) // 5 GHz slots come last
 	}
 }
 
@@ -185,6 +191,22 @@ func (m *Manager) Sync() error {
 	return m.syncLocked()
 }
 
+// Recheck is Sync for a timer. It never signs in again: the router allows one admin session,
+// and taking it while nobody asked could shut the owner out of their router.
+func (m *Manager) Recheck() error {
+	m.routerMu.Lock()
+	defer m.routerMu.Unlock()
+	if m.session == nil || len(m.passes) == 0 {
+		return nil
+	}
+	if _, err := m.session.ReadNetwork(m.passes[0].Slot); errors.Is(err, router.ErrSession) {
+		return nil // "Checked" on screen keeps the time of the last real check
+	} else if err != nil {
+		return err
+	}
+	return m.syncLocked()
+}
+
 // syncLocked is Sync for a caller that already holds routerMu.
 func (m *Manager) syncLocked() error {
 	var kept []Pass
@@ -202,6 +224,20 @@ func (m *Manager) syncLocked() error {
 		}
 	}
 	m.passes = kept
+	others := 0
+	for s := 1; m.session != nil && s <= m.session.SlotCount(); s++ {
+		if m.indexOfSlot(s) >= 0 {
+			continue
+		}
+		var network router.Network
+		if err := m.withSession(func(r router.Router) (err error) { network, err = r.ReadNetwork(s); return }); err != nil {
+			return err
+		}
+		if network.On {
+			others++
+		}
+	}
+	m.others = others
 	m.viewMu.Lock()
 	m.snapshot.CheckedAt = m.now()
 	m.viewMu.Unlock()
@@ -235,7 +271,7 @@ func (m *Manager) expireLocked() error {
 	return errors.Join(errs...)
 }
 
-var passNamePattern = regexp.MustCompile(`^[A-Za-z0-9 _-]{1,24}$`)
+var passNamePattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N} _'’-]{1,24}$`)
 
 // chooseName validates the requested name, or picks "Pass", "Pass 2", ... when it is empty.
 func (m *Manager) chooseName(name string) (string, error) {
@@ -251,7 +287,7 @@ func (m *Manager) chooseName(name string) (string, error) {
 		return name, nil
 	}
 	if !passNamePattern.MatchString(name) {
-		return "", errors.New("Use up to 24 letters, numbers, spaces, - or _ for the name.")
+		return "", errors.New("Use up to 24 letters, numbers, spaces, ', - or _ for the name.")
 	}
 	if taken(name) {
 		return "", fmt.Errorf("A pass called %q already exists.", name)
@@ -262,7 +298,7 @@ func (m *Manager) chooseName(name string) (string, error) {
 // Create switches on a free spare network and returns the new pass. minutes is 0 or from
 // minMinutes to maxMinutes. If the router does not confirm, the pass is kept as Pending and an
 // error returned.
-func (m *Manager) Create(name string, minutes int) (Pass, error) {
+func (m *Manager) Create(name string, minutes int, fiveGHz bool) (Pass, error) {
 	m.routerMu.Lock()
 	defer m.routerMu.Unlock()
 	if minutes != 0 && (minutes < minMinutes || minutes > maxMinutes) {
@@ -273,8 +309,16 @@ func (m *Manager) Create(name string, minutes int) (Pass, error) {
 		return Pass{}, err
 	}
 	// Only a network that is off is taken, so one switched on outside Hop-on is left alone.
-	slot := 0
-	for s := 1; slot == 0 && s <= m.Snapshot().MaxPasses; s++ {
+	if m.session == nil {
+		return Pass{}, m.withSession(nil) // says to sign in
+	}
+	// number is the slot's place within its band, which the network name carries.
+	slot, number, inBand, taken := 0, 0, 0, 0
+	for s := 1; slot == 0 && s <= m.session.SlotCount(); s++ {
+		if m.session.FiveGHz(s) != fiveGHz {
+			continue
+		}
+		inBand++
 		if m.indexOfSlot(s) >= 0 {
 			continue
 		}
@@ -282,17 +326,35 @@ func (m *Manager) Create(name string, minutes int) (Pass, error) {
 		if err := m.withSession(func(r router.Router) (err error) { network, err = r.ReadNetwork(s); return }); err != nil {
 			return Pass{}, err
 		}
-		if !network.On {
-			slot = s
+		if network.On {
+			taken++
+		} else {
+			slot, number = s, inBand
 		}
 	}
 	if slot == 0 {
-		return Pass{}, errors.New("All spare networks are in use. Revoke a pass first.")
+		band := "2.4 GHz"
+		if fiveGHz {
+			band = "5 GHz"
+		}
+		if inBand == 0 {
+			return Pass{}, fmt.Errorf("This router has no spare %s network.", band)
+		}
+		if taken > 0 {
+			// Count again, so the screen shows what is taken. The message below matters more than a failure here.
+			_ = m.syncLocked()
+			return Pass{}, fmt.Errorf("All spare %s networks are in use. Revoke a pass, or switch one off on the router.", band)
+		}
+		return Pass{}, fmt.Errorf("All spare %s networks are in use. Revoke a pass first.", band)
 	}
 	// Anyone nearby can see the network name, so it never carries the name typed for the pass.
-	p := Pass{Slot: slot, Name: name, SSID: fmt.Sprintf("Hop-on %d", slot), Pending: true}
+	p := Pass{Slot: slot, Name: name, SSID: fmt.Sprintf("Hop-on %d %s", number, nameEnding()), Pending: true}
+	if fiveGHz {
+		p.SSID += " 5G"
+	}
 	if minutes > 0 {
-		p.Ends = m.now().Add(time.Duration(minutes) * time.Minute)
+		// Round drops the monotonic clock, which stops while a computer sleeps.
+		p.Ends = m.now().Add(time.Duration(minutes) * time.Minute).Round(0)
 	}
 	network := router.Network{On: true, SSID: p.SSID, Key: newWiFiKey()}
 	// Written down before the router is touched: a network must never be on without Hop-on knowing.
@@ -361,12 +423,68 @@ func (m *Manager) removeLocked(slot int) error {
 	if i < 0 {
 		return errors.New("That pass no longer exists.")
 	}
+	var network router.Network
+	if err := m.withSession(func(r router.Router) (err error) { network, err = r.ReadNetwork(slot); return }); err != nil {
+		return err
+	}
+	// Only write to a network that is still this pass's. One the owner has renamed is theirs now.
+	// An unreadable name, or an unconfirmed pass that is on, is switched off to be safe.
+	renamed := !m.passes[i].Pending && network.SSID != "" && network.SSID != m.passes[i].SSID
+	if renamed || (m.passes[i].Pending && !network.On) {
+		m.forgetLocked(slot)
+		return m.saveLocked()
+	}
 	switchedOff := router.Network{On: false, SSID: m.passes[i].SSID, Key: newWiFiKey()}
 	if err := m.withSession(func(r router.Router) error { return r.WriteNetwork(slot, switchedOff, 0) }); err != nil {
 		return err
 	}
 	m.forgetLocked(slot)
 	return m.saveLocked()
+}
+
+// Extend gives a timed pass more time, up to 7 days from now. The network is written again
+// so that the router's own timer does not end it early.
+func (m *Manager) Extend(slot, minutes int) error {
+	m.routerMu.Lock()
+	defer m.routerMu.Unlock()
+	i := m.indexOfSlot(slot)
+	if i < 0 || minutes < minMinutes || minutes > maxMinutes {
+		return errors.New("That time cannot be added.")
+	}
+	p := m.passes[i]
+	if p.Pending || p.Ends.IsZero() || m.keys[slot] == "" {
+		return errors.New("Only a confirmed pass with a time limit can be extended.")
+	}
+	var network router.Network
+	if err := m.withSession(func(r router.Router) (err error) { network, err = r.ReadNetwork(slot); return }); err != nil {
+		return err
+	}
+	if !network.On || network.SSID != p.SSID {
+		return errors.New("That pass is no longer on. Check again.")
+	}
+	now := m.now()
+	ends := p.Ends
+	if ends.Before(now) {
+		ends = now
+	}
+	ends = ends.Add(time.Duration(minutes) * time.Minute)
+	if latest := now.Add(maxMinutes * time.Minute); ends.After(latest) {
+		ends = latest
+	}
+	left := int(ends.Sub(now) / time.Minute)
+	same := router.Network{On: true, SSID: p.SSID, Key: m.keys[slot]}
+	if err := m.withSession(func(r router.Router) error { return r.WriteNetwork(slot, same, left) }); err != nil {
+		return err
+	}
+	m.passes[i].Ends = ends.Round(0)
+	return m.saveLocked()
+}
+
+// Key returns a confirmed pass's Wi-Fi password, or "". It never waits for the router.
+func (m *Manager) Key(slot int) string {
+	m.viewMu.Lock()
+	defer m.viewMu.Unlock()
+	return m.keyTexts[slot]
 }
 
 // QRText returns the text for a pass's QR code. It never waits for the router.
@@ -413,4 +531,14 @@ func newWiFiKey() string {
 		key[i], key[j] = key[j], key[i]
 	}
 	return string(key)
+}
+
+// nameEnding makes each pass a network devices have not saved. Without it they try an older pass's password.
+func nameEnding() string {
+	const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // none that read alike
+	ending := make([]byte, 3)
+	for i := range ending {
+		ending[i] = letters[secureRandomInt(len(letters))]
+	}
+	return string(ending)
 }

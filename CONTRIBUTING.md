@@ -35,7 +35,7 @@ The files in `web/static/` are built into the program, so restart it after editi
 | `web/server.go` | The JSON API, the live-update stream and who may call what |
 | `web/pin.go` | Phone PIN, lock-out and sessions |
 | `web/static/` | The screen: `index.html`, `app.css`, `app.js`, and the logo |
-| `assets/` | The demo recordings and diagram used by the README |
+| `assets/` | The demo recordings, phone screenshots and diagram used by the README |
 | `store/` | Small JSON files readable only by their owner, each with a backup copy |
 
 ## How a change travels
@@ -45,20 +45,22 @@ The files in `web/static/` are built into the program, so restart it after editi
 3. `Manager` talks to the router through the `Router` interface and saves the passes.
 4. Every open screen is told over `/api/events` to read `/api/state` again.
 
+On a timer, Hop-on also removes passes that are due and compares the rest with the router. That comparison (`Recheck`) never signs in again, because the router allows only one admin session.
+
 The stream carries no data, so what each caller may see is decided in one place.
 
 ## Add a router
 
 1. Add `router/<brand>_<model>.go`. `router/airtel_aot5221zy.go` is the example.
 2. Implement `Router`:
-   - `SlotCount`: how many spare networks Hop-on may use, numbered from 1.
+   - `SlotCount`: how many spare networks the router has, numbered from 1. Read it from the router. `FiveGHz`: whether a slot is on 5 GHz; put the 2.4 GHz slots first, so slot numbers in saved passes keep their meaning.
    - `ReadNetwork`: whether a spare network is on, with its name and key.
    - `WriteNetwork`: switch it on or off. Read it back and return an error unless the router applied it.
 3. Return `ErrSession` when the router no longer accepts the session. Never retry a password it refused, because routers lock.
 4. Define a `Driver` (model name, how to recognise the sign-in page, how to sign in) and add it to `drivers` in `router/router.go`.
 5. Add a test with a stand-in that serves pages like the router's. Do not put real passwords, keys, serial numbers or addresses from your network in the code or tests.
 
-The README promises 2.4 GHz networks, and `passes.Manager` assumes three slots until it has signed in. Check both if your model differs.
+The README describes 2.4 GHz and 5 GHz networks, with a backup timer on 2.4 GHz only. Check that if your model differs.
 
 ## Rules that keep people safe
 

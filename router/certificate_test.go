@@ -1,6 +1,8 @@
 package router
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -64,5 +66,26 @@ func TestCertificateIsRememberedAndEnforced(t *testing.T) {
 	before := requests
 	if _, err := SignIn(ts.URL, "u", "p", file); !errors.Is(err, ErrCertificateChanged) || requests != before {
 		t.Fatal(err, requests-before)
+	}
+}
+
+func TestAtHome(t *testing.T) {
+	ts := httptest.NewTLSServer(http.NotFoundHandler())
+	file := filepath.Join(t.TempDir(), "certificate.json")
+	if !AtHome(ts.URL, file) {
+		t.Fatal("nothing remembered yet, so nothing to check")
+	}
+	sum := sha256.Sum256(ts.Certificate().Raw)
+	store.Save(file, savedCertificate{Router: ts.URL, SHA256: hex.EncodeToString(sum[:])})
+	if !AtHome(ts.URL, file) {
+		t.Fatal("the remembered router")
+	}
+	store.Save(file, savedCertificate{Router: ts.URL, SHA256: "another"})
+	if AtHome(ts.URL, file) {
+		t.Fatal("another device at the router's address")
+	}
+	ts.Close()
+	if AtHome(ts.URL, file) {
+		t.Fatal("no router there")
 	}
 }

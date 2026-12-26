@@ -23,6 +23,9 @@ import (
 // expiryCheckInterval is how often passes that are due get switched off.
 const expiryCheckInterval = 30 * time.Second
 
+// recheckInterval is how often the passes are compared with the router.
+const recheckInterval = 5 * time.Minute
+
 // addressCheckInterval is how often this computer's home address is looked up again.
 const addressCheckInterval = 30 * time.Second
 
@@ -50,7 +53,12 @@ func main() {
 	// The phone listener needs the server, and the server needs the listener's address.
 	var server *web.Server
 	phones := &phoneAccess{port: *port, handler: func() http.Handler { return server },
-		findIP: func() string { return homeNetworkIP(*routerURL) }}
+		findIP: func() string {
+			if !router.AtHome(*routerURL, certificateFile) {
+				return ""
+			}
+			return homeNetworkIP(*routerURL)
+		}}
 	phones.Refresh() // only finds the address: phone access is not switched on yet
 	server, err = web.New(web.Config{
 		Passes: manager, PINFile: filepath.Join(*dataDir, "pin.json"), PhoneHost: phones.Address, OpenPhone: phones.Open,
@@ -73,6 +81,7 @@ func main() {
 		}
 	}
 	go removeExpiredPasses(manager)
+	go recheckPasses(manager)
 	go followAddressChanges(phones, manager)
 	log.Fatal(newHTTPServer(server).Serve(localListener))
 }
@@ -120,6 +129,15 @@ func removeExpiredPasses(manager *passes.Manager) {
 	for range time.Tick(expiryCheckInterval) {
 		if err := manager.Expire(); err != nil {
 			log.Print("removing an expired pass: ", err)
+		}
+	}
+}
+
+// recheckPasses runs for as long as the program does.
+func recheckPasses(manager *passes.Manager) {
+	for range time.Tick(recheckInterval) {
+		if err := manager.Recheck(); err != nil {
+			log.Print("checking passes: ", err)
 		}
 	}
 }

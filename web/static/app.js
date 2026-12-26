@@ -12,9 +12,11 @@ const byId = id => document.getElementById(id);
 const timeLimitChoices = [[30,"30 min"],[60,"1 hour"],[180,"3 hours"],[360,"6 hours"],[1440,"24 hours"],["custom","Custom"],[0,"Until I revoke"]];
 const routerBusyMessage = "Your router is applying this. It can take up to a minute.";
 const offlineMessage = "Hop-on is not answering. Check that it is still running, then reload this page.";
+const refusedMessage = "Hop-on refused this page. The computer's address may have changed: open the one shown in Settings on the computer.";
 const screenIds = ["loading","sign-in","pin-entry","pass-list","new-pass","pass-detail","settings"];
 const sideBySideQuery = matchMedia("(min-width:46rem) and (min-height:30rem)"); // must match app.css
 const reducedMotionQuery = matchMedia("(prefers-reduced-motion:reduce)");
+const finePointerQuery = matchMedia("(pointer:fine)");
 
 let serverState = {};
 let requestedScreen = "pass-list"; // where the person asked to be
@@ -22,6 +24,7 @@ let currentScreen = "loading";     // what render() decided to show
 let selectedSlot = 0;              // the pass shown on the card
 let isBusy = false;                // a router action is running
 let loadedCodeKey = "";            // which pass the QR tile was last loaded for
+let cardKey = "";                  // that pass's password, shown only when asked for
 let eventStream;
 let latestRequestId = 0;           // lets a late reply be ignored
 let hasMissedUpdate = false;
@@ -46,6 +49,10 @@ function timeLeftText(pass) {
   if (!pass.ends) return "Until you revoke";
   if (isOverdue(pass)) return "Time is up";
   const minutes = Math.ceil((new Date(pass.ends) - Date.now()) / 60000);
+  if (minutes >= 1440) {
+    const days = Math.floor(minutes / 1440), hours = Math.floor(minutes % 1440 / 60);
+    return [`${days} ${days === 1 ? "day" : "days"}`, hours && `${hours} h`].filter(Boolean).join(" ");
+  }
   return [minutes >= 60 && `${Math.floor(minutes / 60)} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(" ");
 }
 
@@ -68,7 +75,7 @@ const overdueNote = () => serverState.signedIn
 
 // A second tap confirms, so nobody is cut off by accident.
 function requireSecondTap(button, confirmLabel, action) {
-  let timer;
+  let timer, armedAt;
   button.disarm = () => {
     if (!button.classList.contains("awaiting-confirm")) return;
     clearTimeout(timer);
@@ -80,9 +87,12 @@ function requireSecondTap(button, confirmLabel, action) {
       button.dataset.label = button.textContent;
       button.classList.add("awaiting-confirm");
       button.textContent = confirmLabel();
-      timer = setTimeout(button.disarm, 4000);
+      announce(`${button.textContent} Press again to confirm.`);
+      armedAt = Date.now();
+      timer = setTimeout(button.disarm, 8000);
       return;
     }
+    if (Date.now() - armedAt < 400) return; // the second half of a double tap
     button.disarm();
     action();
   };
@@ -94,11 +104,12 @@ function animateFromRect(node, from) {
   const to = node.getBoundingClientRect();
   if (!from || !to.width) return;
   node.getAnimations().forEach(animation => animation.cancel());
+  if ("keyboard" in document.body.dataset) return;
   if (reducedMotionQuery.matches) return node.animate([{opacity:0}, {opacity:1}], 200);
   const x = from.x + from.width / 2 - to.x - to.width / 2;
   const y = from.y + from.height / 2 - to.y - to.height / 2;
   node.animate([{transform:`translate(${x}px,${y}px) scale(.9)`, opacity:.3}, {transform:"none", opacity:1}],
-    {duration:320, easing:"cubic-bezier(.32,.72,0,1)"});
+    {duration:240, easing:"cubic-bezier(.32,.72,0,1)"});
 }
 
 /* ---- Moving between screens ---- */
@@ -135,12 +146,18 @@ async function loadQrCode(pass) {
   loadedCodeKey = key;
   const tile = byId("qr-tile");
   // A re-check of the same pass keeps its code on screen.
-  if (tile.dataset.key !== key) tile.textContent = "Making the code…";
+  if (tile.dataset.key !== key) {
+    tile.textContent = "Making the code…";
+    hideKey(); // never show one pass's password on another's card
+    cardKey = "";
+  }
   tile.dataset.key = key;
   let reply;
   try { reply = await postJson("/api/qr", {slot: pass.slot}); } catch { reply = {error: offlineMessage}; }
   if (loadedCodeKey !== key) return; // another pass was chosen meanwhile
   if (reply.qr) {
+    cardKey = reply.key || "";
+    if (!byId("card-key").hidden) byId("card-key").textContent = cardKey;
     // An unchanged code is left alone, so it does not blink while a phone is scanning it.
     if (tile.querySelector("img")?.src !== reply.qr) {
       tile.replaceChildren(createElement("img", "", {src: reply.qr, alt: `QR code that joins ${pass.ssid}`}));
@@ -153,21 +170,14 @@ async function loadQrCode(pass) {
 }
 
 function createPassRow(pass) {
-  const summary = createElement("button", "", {className: "pass-summary-button"});
-  const name = createElement("span", pass.name, {className: "pass-name", id: `pass-${pass.slot}`});
-  summary.append(name, createElement("span", "", {className: "pass-time"}), createElement("span", "", {className: "pass-end"}));
-  const showButton = createElement("button", "Show QR", {className: "secondary"});
-  const revokeButton = createElement("button", "Revoke", {className: "destructive-text"});
-  revokeButton.dataset.usesRouter = "";
-  // "Show QR" and "Revoke" repeat on every row, so a screen reader is told which pass each belongs to.
-  for (const button of [showButton, revokeButton]) button.setAttribute("aria-describedby", name.id);
-  summary.onclick = showButton.onclick = () => showPass(pass.slot);
-  requireSecondTap(revokeButton, () => `Revoke ${pass.name}?`, () => revokePass(pass.slot));
-  const actions = createElement("div", "", {className: "pass-actions"});
-  actions.append(showButton, revokeButton);
+  // The whole row opens the pass. Revoking is on the pass's card only.
+  const open = createElement("button", "", {className: "pass-summary-button"});
+  open.append(createElement("span", pass.name, {className: "pass-name"}),
+    createElement("span", "", {className: "pass-time"}), createElement("span", "", {className: "pass-end"}));
+  open.onclick = () => showPass(pass.slot);
   const row = createElement("li", "", {className: "pass-row"});
   row.dataset.slot = pass.slot;
-  row.append(summary, actions);
+  row.append(open);
   return row;
 }
 
@@ -186,18 +196,21 @@ function renderPassList() {
   }
   for (const pass of allPasses()) {
     const row = findRow(pass.slot);
+    // Signed out, Hop-on cannot end a pass, so it shows no countdown it cannot keep.
+    const unwatched = !serverState.signedIn;
+    row.classList.toggle("unwatched", unwatched);
     row.classList.toggle("overdue", isOverdue(pass));
     row.classList.toggle("pending", !!pass.pending);
-    row.classList.toggle("expiring", isExpiring(pass));
+    row.classList.toggle("expiring", !unwatched && isExpiring(pass));
     row.setAttribute("aria-current", String(currentScreen === "pass-detail" && pass.slot === selectedSlot));
-    row.querySelector(".pass-time").textContent = pass.ends && !pass.pending && !isOverdue(pass) ? `${timeLeftText(pass)} left` : timeLeftText(pass);
+    row.querySelector(".pass-time").textContent = unwatched && !isOverdue(pass) ? "Not being watched"
+      : pass.ends && !pass.pending && !isOverdue(pass) ? `${timeLeftText(pass)} left` : timeLeftText(pass);
     row.querySelector(".pass-end").textContent = isOverdue(pass) ? overdueNote()
-      : pass.pending ? (serverState.signedIn ? "Waiting for the router." : "Sign in on the computer to check it.")
-      : pass.ends ? `Ends ${clockText(pass.ends)}` : "";
-    for (const button of row.querySelectorAll("button")) {
-      // Revoke stays possible for an unconfirmed pass; showing its code does not.
-      button.disabled = !serverState.signedIn || ("usesRouter" in button.dataset ? isBusy : !!pass.pending);
-    }
+      : pass.pending ? (unwatched ? "Sign in on the computer to check it." : "Waiting for the router. Check again, or revoke it.")
+      : !pass.ends ? ""
+      : unwatched ? `Due to end ${clockText(pass.ends)}. Sign in on the computer so Hop-on can end it.`
+      : `Ends ${clockText(pass.ends)}`;
+    row.querySelector("button").disabled = unwatched;
   }
 }
 
@@ -212,13 +225,33 @@ function renderPassCard() {
   byId("card-time").textContent = timeLeftText(pass);
   byId("card-note").textContent = isOverdue(pass) ? `Time is up. ${overdueNote()}`
     : pass.ends ? `Ends at ${clockText(pass.ends)}. Keep Hop-on running so it can switch the network off.`
+      + (pass.ssid.endsWith(" 5G") ? " The router has no backup timer on 5 GHz." : "")
     : "Stays on until you revoke it.";
   byId("card-revoke").disabled = isBusy;
+  byId("card-extend").disabled = isBusy;
+  byId("card-extend").hidden = pass.pending || !pass.ends;
+  byId("show-key").hidden = byId("card-hint").hidden = !!pass.pending;
+  if (pass.pending) {
+    loadedCodeKey = "";
+    hideKey();
+    delete byId("qr-tile").dataset.key;
+    byId("qr-tile").textContent = "No code until the router confirms this pass.";
+    byId("card-note").textContent = "The router has not confirmed this pass. Check again, or revoke it.";
+    return;
+  }
   loadQrCode(pass);
 }
 
+function hideKey() {
+  byId("card-key").hidden = byId("copy-key").hidden = true;
+  byId("card-key").textContent = "";
+  byId("show-key").textContent = "Show password";
+  byId("show-key").setAttribute("aria-expanded", "false");
+}
+
 function clearPassCard() {
-  loadedCodeKey = "";
+  loadedCodeKey = cardKey = "";
+  hideKey();
   byId("qr-tile").replaceChildren();
   delete byId("qr-tile").dataset.key;
   byId("card-revoke").disarm();
@@ -231,6 +264,15 @@ function renderSettings() {
     : serverState.pinSet ? `On your phone, open ${serverState.phoneURL} and enter your PIN.`
     : `Set a PIN, then open ${serverState.phoneURL} on your phone.`;
   byId("set-pin-form").hidden = !serverState.phoneURL;
+  const address = serverState.pinSet ? serverState.phoneURL || "" : "";
+  byId("phone-qr").hidden = !address;
+  byId("copy-phone-url").hidden = !serverState.phoneURL || !navigator.clipboard;
+  if (address && byId("phone-qr").dataset.address !== address) {
+    byId("phone-qr").dataset.address = address;
+    postJson("/api/qr", {slot: 0}).then(reply => {
+      if (reply.qr) byId("phone-qr").replaceChildren(createElement("img", "", {src: reply.qr, alt: "QR code that opens Hop-on on a phone"}));
+    }).catch(() => delete byId("phone-qr").dataset.address);
+  }
   byId("set-pin-label").textContent = serverState.pinSet ? "New 6-digit PIN" : "Choose a 6-digit PIN";
   byId("set-pin-button").textContent = serverState.pinSet ? "Change PIN and sign phones out" : "Turn on phone access";
   byId("sign-out-button").textContent = serverState.local ? "Sign out of the router" : "Sign out on this phone";
@@ -246,13 +288,13 @@ function render() {
   const isAppScreen = !["loading","sign-in","pin-entry"].includes(next) && !(serverState.local && !serverState.signedIn);
   const isSideBySide = isAppScreen && sideBySideQuery.matches;
 
-  if (next === "pass-detail" && !(serverState.signedIn && confirmedPasses().some(pass => pass.slot === selectedSlot))) {
+  if (next === "pass-detail" && !(serverState.signedIn && allPasses().some(pass => pass.slot === selectedSlot))) {
     next = requestedScreen = "pass-list";
   }
   // Side by side there is room for a pass, so one is always picked.
-  if (isSideBySide && next === "pass-list" && serverState.signedIn && confirmedPasses().length) {
+  if (isSideBySide && next === "pass-list" && serverState.signedIn && allPasses().length) {
     next = "pass-detail"; // requestedScreen is left alone, so a narrowed window goes back to the list
-    if (!confirmedPasses().some(pass => pass.slot === selectedSlot)) selectedSlot = confirmedPasses()[0].slot;
+    if (!allPasses().some(pass => pass.slot === selectedSlot)) selectedSlot = (confirmedPasses()[0] || allPasses()[0]).slot;
   }
 
   const previous = currentScreen;
@@ -263,26 +305,40 @@ function render() {
   byId("no-selection-text").textContent = serverState.signedIn ? "A pass's QR code appears here." : "Sign in to the router on the computer to see codes.";
   document.body.classList.toggle("split", isAppScreen);
 
-  const allInUse = allPasses().length >= serverState.max;
+  const others = serverState.others || 0; // switched on by the owner, so not Hop-on's to use
+  const free = serverState.max - others;
+  const allInUse = serverState.signedIn && allPasses().length >= free;
+  const othersText = others === 1 ? "1 network that was already on is left alone."
+    : others ? `${others} networks that were already on are left alone.` : "";
   byId("pass-summary").textContent = !serverState.signedIn
     ? "Hop-on was restarted or signed out. Sign in to the router on the computer to manage passes."
-    : [allPasses().length ? `${allPasses().length} of ${serverState.max} in use.` : "Your own Wi-Fi password stays private.",
-       serverState.checkedAt ? `Checked ${clockText(serverState.checkedAt)}` : ""].join(" ");
+    : [allPasses().length ? `${allPasses().length} of ${free} in use.` : "",
+       othersText,
+       serverState.checkedAt ? `Checked ${clockText(serverState.checkedAt)}` : ""].filter(Boolean).join(" ");
   renderPassList();
   byId("refresh-button").hidden = !serverState.signedIn;
   byId("refresh-button").disabled = isBusy;
   byId("all-in-use-note").hidden = !allInUse;
-  byId("all-in-use-note").textContent = `All ${serverState.max} spare networks are in use. Revoke a pass to make a new one.`;
+  byId("all-in-use-note").textContent = !others
+    ? `All ${serverState.max} spare networks are in use. Revoke a pass to make a new one.`
+    : allPasses().length ? "No spare network is free. Revoke a pass, or switch one of yours off on the router."
+    : "No spare network is free. Switch one off on the router to make a pass.";
   byId("new-pass-button").disabled = isBusy || allInUse || !serverState.signedIn;
+  byId("band").hidden = !serverState.has5GHz;
 
   if (currentScreen === "pass-detail") renderPassCard();
   else clearPassCard();
   if (currentScreen === "settings") renderSettings();
 
+  const heading = byId(currentScreen).querySelector("h1")?.textContent;
+  document.title = heading && currentScreen !== "loading" ? `${heading} · Hop-on` : "Hop-on";
+
   // Move focus to the new screen's heading. Picking another pass side by side keeps focus where it is.
   const isBeside = screenId => isSideBySide && (screenId === "pass-list" || screenId === "pass-detail");
   if (previous !== currentScreen && currentScreen !== "loading" && !(isBeside(previous) && isBeside(currentScreen))) {
-    byId(isBeside(currentScreen) ? "pass-list" : currentScreen).querySelector("h1").focus({preventScroll: true});
+    // With a mouse and keyboard, start in the field to be filled in.
+    const field = ["sign-in","pin-entry"].includes(currentScreen) && finePointerQuery.matches && byId(currentScreen).querySelector("input");
+    (field || byId(isBeside(currentScreen) ? "pass-list" : currentScreen).querySelector("h1")).focus({preventScroll: true});
   }
   // Here, not in navigateTo(): another screen signing out can bring us to sign-in too.
   if (previous !== currentScreen && currentScreen === "sign-in") queueMicrotask(detectRouter);
@@ -290,7 +346,14 @@ function render() {
 
 /* ---- Talking to Hop-on ---- */
 
+// Read out by screen readers. Cleared first, so the same words are heard again.
+function announce(text) {
+  byId("announce").textContent = "";
+  setTimeout(() => { byId("announce").textContent = text; }, 50);
+}
+
 function showError(text) {
+  announce(text);
   byId("error-text").textContent = text;
   byId("error-banner").hidden = false;
 }
@@ -299,17 +362,25 @@ function setBusy(message) {
   isBusy = !!message;
   byId("busy-banner").hidden = !isBusy;
   byId("busy-text").textContent = message || "";
+  if (message) announce(message);
   for (const button of document.querySelectorAll("button[data-uses-router]")) button.disabled = isBusy;
 }
 
 async function postJson(path, body) {
   // X-Hop-On proves the request comes from this page; see web/server.go.
   const response = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json","X-Hop-On":"1"}, body:JSON.stringify(body || {})});
+  return readReply(response);
+}
+
+function readReply(response) {
+  if (response.status === 403) throw new Error(refusedMessage); // not JSON
   return response.json();
 }
 
+const problemText = error => error?.message === refusedMessage ? refusedMessage : offlineMessage;
+
 async function fetchState() {
-  return (await fetch("/api/state")).json();
+  return readReply(await fetch("/api/state"));
 }
 
 // Runs one action at a time, with a busy message, and redraws. Returns whether it worked.
@@ -322,8 +393,8 @@ async function runAction(path, body, busyMessage) {
   try {
     serverState = await postJson(path, body);
     problem = serverState.error || "";
-  } catch {
-    problem = offlineMessage;
+  } catch (error) {
+    problem = problemText(error);
   }
   setBusy("");
   render();
@@ -346,8 +417,8 @@ async function refreshState() {
     loadedCodeKey = ""; // another device may have replaced the pass in this slot
     render();
     openEventStream();
-  } catch {
-    if (!isServerUnreachable) showError(offlineMessage); // said once, not on every retry
+  } catch (error) {
+    if (!isServerUnreachable) showError(problemText(error)); // said once, not on every retry
     isServerUnreachable = true;
   }
 }
@@ -364,8 +435,12 @@ function openEventStream() {
 }
 
 async function detectRouter() {
+  if (isBusy) return; // runAction would skip it, and that is not "not found"
+  byId("detect-retry").hidden = true;
+  byId("router-model").textContent = "Looking for your router…";
   const found = await runAction("/api/detect", {}, "Looking for your router…");
   byId("router-model").textContent = found ? `${serverState.model} found` : "No supported router found yet";
+  byId("detect-retry").hidden = found;
 }
 
 const revokePass = slot => runAction("/api/remove", {slot}, routerBusyMessage).then(ok => {
@@ -409,7 +484,7 @@ onFormSubmit("new-pass-form", async (fields, form) => {
   const minutes = custom ? Number(fields.get("hours")) * 60 + Number(fields.get("extraMinutes")) : Number(fields.get("minutes"));
   // 0 means "until I revoke", so an empty custom time must not get through.
   if (custom && minutes < 5) return showError("Choose a time from 5 minutes to 7 days.");
-  if (await runAction("/api/create", {name: fields.get("name"), minutes}, routerBusyMessage)) {
+  if (await runAction("/api/create", {name: fields.get("name"), minutes, fiveGHz: serverState.has5GHz && fields.get("band") === "5"}, routerBusyMessage)) {
     form.reset();
     showPass(serverState.created);
   }
@@ -434,6 +509,20 @@ function showCustomTime() {
 byId("time-limit-chips").onchange = showCustomTime;
 byId("new-pass-form").onreset = () => setTimeout(showCustomTime); // after the radios have reset
 
+byId("detect-retry").onclick = detectRouter;
+byId("card-extend").onclick = () => runAction("/api/extend", {slot: selectedSlot, minutes: 60}, routerBusyMessage);
+byId("show-key").onclick = () => {
+  if (!byId("card-key").hidden) return hideKey();
+  if (!cardKey) return;
+  byId("card-key").textContent = cardKey;
+  byId("card-key").hidden = false;
+  byId("copy-key").hidden = !navigator.clipboard; // not offered over plain HTTP
+  byId("show-key").textContent = "Hide password";
+  byId("show-key").setAttribute("aria-expanded", "true");
+};
+const copy = (text, done) => navigator.clipboard.writeText(text).then(() => announce(done), () => showError("Could not copy. Select the text instead."));
+byId("copy-key").onclick = () => copy(cardKey, "Password copied");
+byId("copy-phone-url").onclick = () => copy(serverState.phoneURL, "Address copied");
 byId("new-pass-button").onclick = () => navigateTo("new-pass");
 byId("settings-button").onclick = byId("sign-in-settings-button").onclick = () => navigateTo("settings");
 for (const button of document.querySelectorAll("[data-go-back]")) button.onclick = goBack;
@@ -445,7 +534,10 @@ byId("sign-out-button").onclick = async () => {
 byId("error-dismiss").onclick = () => { byId("error-banner").hidden = true; };
 byId("retry-button").onclick = () => location.reload();
 
+// Keyboard actions are repeated often, so they do not animate.
+document.addEventListener("pointerdown", () => delete document.body.dataset.keyboard, true);
 document.addEventListener("keydown", event => {
+  document.body.dataset.keyboard = "";
   if (event.metaKey || event.ctrlKey || event.altKey || event.target.matches("input")) return;
   if (event.key === "Escape" && ["new-pass","settings","pass-detail"].includes(currentScreen)) return goBack();
   // Letter and arrow keys only act while the pass list has focus.
@@ -454,7 +546,7 @@ document.addEventListener("keydown", event => {
   const step = {ArrowDown: 1, ArrowUp: -1}[event.key];
   if (step && sideBySideQuery.matches && currentScreen === "pass-detail") {
     event.preventDefault();
-    const passes = confirmedPasses();
+    const passes = allPasses();
     const index = passes.findIndex(pass => pass.slot === selectedSlot);
     const next = passes[(index + step + passes.length) % passes.length];
     showPass(next.slot);

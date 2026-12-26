@@ -10,15 +10,18 @@
 <link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="app.css">
 <script src="app.js" defer></script>
 </head>
 <body>
 <!-- Every screen is a <section>; app.js shows the ones that apply. On wide screens
      the pass list and one section of .detail-pane are shown side by side. -->
+<!-- Always present, so screen readers hear every change. -->
+<p class="sr-only" id="announce" role="status"></p>
 <div class="banners">
-  <div class="error-banner" id="error-banner" role="alert" hidden><span id="error-text"></span><button class="icon-button" id="error-dismiss" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p class="busy-banner" id="busy-banner" role="status" hidden><i></i><span id="busy-text"></span></p>
+  <div class="error-banner" id="error-banner" hidden><span id="error-text"></span><button class="icon-button" id="error-dismiss" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p class="busy-banner" id="busy-banner" hidden><i></i><span id="busy-text"></span></p>
 </div>
 
 <main>
@@ -28,6 +31,7 @@
     <header class="top-bar"><span class="brand"><img src="logo.svg" alt="">Hop-on</span><button class="text-button" id="sign-in-settings-button">Settings</button></header>
     <h1 tabindex="-1">Sign in to your router</h1>
     <p id="router-model" class="router-status">Looking for your router…</p>
+    <button class="neutral" id="detect-retry" hidden data-uses-router>Try again</button>
     <p>Use the router's admin login, often printed on its sticker. It stays on this computer and is never saved.</p>
     <form id="sign-in-form">
       <div class="group">
@@ -72,7 +76,7 @@
       <article class="pass-card" id="pass-card">
         <header class="pass-head"><h1 tabindex="-1" id="card-name"></h1></header>
         <div class="qr-tile" id="qr-tile"></div>
-        <p class="pass-hint">Point the phone camera at the code</p>
+        <p class="pass-hint" id="card-hint">Point the phone camera at the code</p>
         <dl>
           <div><dt>Network</dt><dd id="card-ssid"></dd></div>
           <div><dt id="card-time-label">Time left</dt><dd id="card-time"></dd></div>
@@ -80,6 +84,12 @@
       </article>
       <div class="pass-aside">
         <p id="card-note"></p>
+        <p id="card-key" class="key" hidden></p>
+        <div class="button-row">
+          <button class="neutral" id="show-key" aria-controls="card-key" aria-expanded="false">Show password</button>
+          <button class="neutral" id="copy-key" hidden>Copy password</button>
+          <button class="neutral" id="card-extend" data-uses-router>Add 1 hour</button>
+        </div>
         <button class="destructive" id="card-revoke" data-uses-router>Revoke this pass</button>
       </div>
     </section>
@@ -88,12 +98,16 @@
       <header class="top-bar"><button class="text-button" data-go-back>Cancel</button></header>
       <h1 tabindex="-1">New pass</h1>
       <form id="new-pass-form">
-        <label class="field">Name <span class="hint">Optional, only shown in Hop-on</span><input type="text" name="name" maxlength="24" pattern="[A-Za-z0-9 _\-]*" title="Letters, numbers, spaces, - and _" placeholder="Pass" autocomplete="off"></label>
+        <label class="field">Name <span class="hint">Optional, only shown in Hop-on</span><input type="text" name="name" maxlength="24" pattern="[\p{L}\p{M}\p{N} _'’\-]*" title="Letters, numbers, spaces, ', - and _" placeholder="Pass" autocomplete="off"></label>
         <fieldset><legend>For how long?</legend><div class="time-chips" id="time-limit-chips"></div></fieldset>
         <fieldset class="custom-time" id="custom-time" hidden disabled>
           <label class="field">Hours<input type="number" name="hours" min="0" max="168" value="2" inputmode="numeric" required></label>
           <label class="field">Minutes<input type="number" name="extraMinutes" min="0" max="59" value="0" inputmode="numeric" required></label>
         </fieldset>
+        <fieldset id="band" hidden><legend>Which Wi-Fi band?</legend><div class="time-chips band-chips">
+          <label><input type="radio" name="band" value="2.4" checked><span>Works with everything (2.4 GHz)</span></label>
+          <label><input type="radio" name="band" value="5"><span>Faster, newer devices (5 GHz)</span></label>
+        </div></fieldset>
         <p class="hint">A pass takes over one of your router's spare networks and replaces its settings.</p>
         <div class="action-bar"><button class="primary" data-uses-router>Create pass</button></div>
       </form>
@@ -105,6 +119,8 @@
       <div class="settings-group" id="computer-settings">
         <h2>Use your phone</h2>
         <div class="group"><p id="phone-help"></p></div>
+        <div class="qr-tile phone-qr" id="phone-qr" hidden></div>
+        <button class="neutral" id="copy-phone-url" hidden>Copy address</button>
         <form id="set-pin-form">
           <div class="group"><label><span id="set-pin-label">Choose a 6-digit PIN</span><input class="pin-input" type="password" name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6 digits" required></label></div>
           <button class="primary" id="set-pin-button" data-uses-router>Turn on phone access</button>

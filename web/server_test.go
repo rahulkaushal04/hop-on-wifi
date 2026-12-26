@@ -24,7 +24,7 @@ import (
 type fakeRouter struct {
 	mu   sync.Mutex
 	in   bool
-	nets [4]struct {
+	nets [8]struct { // 1 to 3 are 2.4 GHz, 5 to 7 are 5 GHz
 		on        bool
 		ssid, key string
 	}
@@ -42,22 +42,30 @@ func (f *fakeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST":
 		time.Sleep(f.delay)
 		i, _ := strconv.Atoi(r.PostFormValue("CurSSIDIdx"))
-		f.nets[i].on = r.PostFormValue("APOn") == "1"
+		box := "APOn"
+		if strings.Contains(r.URL.Path, "wlan5") {
+			i, box = i+4, "WlEnable"
+		}
+		f.nets[i].on = r.PostFormValue(box) == "1"
 		f.nets[i].ssid, f.nets[i].key = r.PostFormValue("SSID"), r.PostFormValue("PreSharedKey")
 	case login || !f.in:
 		fmt.Fprint(w, "Welcome to AOT5221ZY var sid = 'abc123';")
 	default:
 		i, _ := strconv.Atoi(r.URL.Query().Get("EditSSIDIdx"))
+		index, box := i, "APOn"
+		if strings.Contains(r.URL.Path, "wlan5") {
+			i, box = i+4, "WlEnable"
+		}
 		n, checked := f.nets[i], ""
 		if n.on {
 			checked = "CHECKED"
 		}
-		fmt.Fprintf(w, `<form name="moreap_edit"><INPUT TYPE="HIDDEN" NAME="CurSSIDIdx" VALUE="%d">
+		fmt.Fprintf(w, `<form name="moreap_edit"><input name="MbssMaxNum" value="4"><INPUT TYPE="HIDDEN" NAME="CurSSIDIdx" VALUE="%d">
 <INPUT TYPE="HIDDEN"
  NAME="BssidNum"
- VALUE="4"><input type="checkbox" name="APOn" %s>
+ VALUE="4"><input type="checkbox" name="%s" %s>
 <script>document.moreap_edit.OldSSID.value = decodeURIComponent("%s");
-document.moreap_edit.OldWPAKey.value = decodeURIComponent("%s");</script>`, i, checked, url.PathEscape(n.ssid), url.PathEscape(n.key))
+document.moreap_edit.OldWPAKey.value = decodeURIComponent("%s");</script>`, index, box, checked, url.PathEscape(n.ssid), url.PathEscape(n.key))
 	}
 }
 
@@ -249,4 +257,36 @@ func TestDemo(t *testing.T) {
 	t.Log("demo on http://127.0.0.1:8766  user: admin  password: p@ss word1")
 	s.PhoneHost = func() string { return "" }
 	t.Fatal(http.ListenAndServe("127.0.0.1:8766", s))
+}
+
+func TestPasswordPhoneAddressAndCookie(t *testing.T) {
+	f, s := setup(t)
+	do(s, pc("/api/login", `{"user":"admin","password":"p@ss word1"}`))
+	do(s, pc("/api/create", `{"minutes":60}`))
+	do(s, pc("/api/pin", `{"pin":"123456"}`))
+	cookie := do(s, mobile("/api/pin-login", `{"pin":"123456"}`, "")).Result().Cookies()[0]
+	if cookie.MaxAge != 30*24*60*60 {
+		t.Fatal("cookie forgotten when the browser closes", cookie.MaxAge)
+	}
+	if w := do(s, mobile("/api/qr", `{"slot":1}`, cookie.Value)); !strings.Contains(w.Body.String(), `"key":"`+f.nets[1].key+`"`) {
+		t.Fatal(w.Body.String())
+	}
+	if w := do(s, mobile("/api/qr", `{"slot":1}`, "")); w.Code != 401 || strings.Contains(w.Body.String(), f.nets[1].key) {
+		t.Fatal("password without a session", w.Code)
+	}
+	if w := do(s, pc("/api/qr", `{"slot":0}`)); !strings.Contains(w.Body.String(), "data:image/png") {
+		t.Fatal("no code for the phone address", w.Body.String())
+	}
+	if w := do(s, mobile("/api/extend", `{"slot":1,"minutes":60}`, cookie.Value)); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+}
+
+func TestCreateOnFiveGHz(t *testing.T) {
+	f, s := setup(t)
+	do(s, pc("/api/login", `{"user":"admin","password":"p@ss word1"}`))
+	w := do(s, pc("/api/create", `{"minutes":60,"fiveGHz":true}`))
+	if w.Code != 200 || !f.nets[5].on || f.nets[1].on || !strings.Contains(w.Body.String(), `"has5GHz":true`) {
+		t.Fatal(w.Code, w.Body.String())
+	}
 }

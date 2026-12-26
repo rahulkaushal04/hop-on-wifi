@@ -2,7 +2,7 @@
 //
 //	GET  /api/state    what this caller may see
 //	GET  /api/events   a stream that says when to read the state again
-//	POST /api/<action> pin-login, pin-logout, refresh, create, remove, qr,
+//	POST /api/<action> pin-login, pin-logout, refresh, create, extend, remove, qr,
 //	                   and, on this computer only, detect, login, logout, pin
 //
 // Every reply to a POST, errors included, is the new state.
@@ -31,6 +31,9 @@ var staticFiles embed.FS
 
 // sessionCookie holds a phone's session token.
 const sessionCookie = "hopon"
+
+// sessionSeconds keeps a phone signed in while Hop-on runs; a restart still signs it out.
+const sessionSeconds = 30 * 24 * 60 * 60
 
 // Config is what a Server needs from the rest of the program.
 type Config struct {
@@ -73,6 +76,7 @@ type apiRequest struct {
 	User     string `json:"user"`
 	Password string `json:"password"`
 	PIN      string `json:"pin"`
+	FiveGHz  bool   `json:"fiveGHz"`
 	Name     string `json:"name"`
 	Minutes  int    `json:"minutes"`
 	Slot     int    `json:"slot"`
@@ -88,6 +92,7 @@ type apiResponse struct {
 	Model    string `json:"model,omitempty"`
 	Created  int    `json:"created,omitempty"`
 	QR       string `json:"qr,omitempty"`
+	Key      string `json:"key,omitempty"` // the pass password, sent with its QR code
 	Error    string `json:"error,omitempty"`
 }
 
@@ -210,12 +215,12 @@ var errComputerOnly = errors.New("Do this on the computer running Hop-on.")
 func (s *Server) handleAction(w http.ResponseWriter, path string, body apiRequest, local, authed bool, token string) {
 	var err error
 	var created int
-	var model, qr string
+	var model, qr, key string
 
 	if path == "/api/pin-login" {
 		var newToken string
 		if newToken, err = s.pins.signIn(body.PIN); err == nil {
-			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: newToken, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: newToken, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: sessionSeconds})
 			authed = true
 		}
 	} else if !authed {
@@ -252,25 +257,32 @@ func (s *Server) handleAction(w http.ResponseWriter, path string, body apiReques
 			}
 		case "/api/create":
 			var p passes.Pass
-			p, err = s.Passes.Create(body.Name, body.Minutes)
+			p, err = s.Passes.Create(body.Name, body.Minutes, body.FiveGHz)
 			created = p.Slot
 		case "/api/remove":
 			err = s.Passes.Remove(body.Slot)
 		case "/api/qr":
 			var text string
-			if _, text, err = s.Passes.QRText(body.Slot); err == nil {
+			if body.Slot == 0 && local && s.PhoneHost() != "" {
+				text = "http://" + s.PhoneHost() // the address to open on a phone
+			} else if _, text, err = s.Passes.QRText(body.Slot); err == nil {
+				key = s.Passes.Key(body.Slot)
+			}
+			if err == nil {
 				var png []byte
 				if png, err = qrcode.Encode(text, qrcode.Medium, 640); err == nil {
 					qr = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
 				}
 			}
+		case "/api/extend":
+			err = s.Passes.Extend(body.Slot, body.Minutes)
 		default:
 			err = errors.New("Unknown action " + strconv.Quote(path))
 		}
 	}
 
 	reply := s.stateFor(local, authed)
-	reply.Created, reply.Model, reply.QR = created, model, qr
+	reply.Created, reply.Model, reply.QR, reply.Key = created, model, qr, key
 	code := http.StatusOK
 	if err != nil {
 		reply.Error, code = err.Error(), http.StatusBadGateway

@@ -7,8 +7,8 @@ package router
 import (
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -27,6 +27,8 @@ type Network struct {
 type Router interface {
 	// SlotCount is how many spare networks can be used; they are numbered from 1.
 	SlotCount() int
+	// FiveGHz reports whether a spare network is on the 5 GHz band. 2.4 GHz slots come first.
+	FiveGHz(slot int) bool
 	ReadNetwork(slot int) (Network, error)
 	// WriteNetwork turns a spare network on or off. minutes 0 means no time limit. A router's own
 	// timer is only a backup, so it may run longer than asked, or not at all.
@@ -89,7 +91,8 @@ func (c *routerClient) fetchPage(path string, form url.Values) (string, error) {
 		return "", errors.Unwrap(err) // without the URL the HTTP client adds
 	}
 	if err != nil {
-		return "", fmt.Errorf("%w (%v)", errUnreachable, errors.Unwrap(err))
+		log.Print("router: ", errors.Unwrap(err)) // the detail is for the terminal, not the screen
+		return "", errUnreachable
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))

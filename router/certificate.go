@@ -6,6 +6,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
+	"net"
+	"net/url"
+	"time"
 
 	"github.com/rahulkaushal04/hop-on-wifi/store"
 )
@@ -36,9 +40,37 @@ func (c *routerClient) pinCertificate(file string) error {
 	}
 	if saved.Router == c.base {
 		c.fingerprint, c.remembered = saved.SHA256, true
+	} else if saved.Router != "" {
+		log.Printf("the router address changed from %s to %s, so its certificate is learnt again", saved.Router, c.base)
 	}
 	c.certificateFile = file
 	return nil
+}
+
+// AtHome reports whether the router at base is the remembered one, so that Hop-on does not
+// serve phones after this computer has moved to a network that merely uses the same addresses.
+// With nothing remembered there is nothing to check.
+func AtHome(base, certificateFile string) bool {
+	c := newRouterClient(base)
+	if err := c.pinCertificate(certificateFile); err != nil {
+		return false
+	}
+	u, err := url.Parse(c.base)
+	if !c.remembered || err != nil || u.Scheme != "https" {
+		return true
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	// Only the handshake: nothing is asked of the router.
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp",
+		net.JoinHostPort(u.Hostname(), port), c.http.Transport.(lenientTransport).tls)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
 }
 
 // verifyCertificate runs during every TLS handshake, before anything is sent.
