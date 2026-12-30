@@ -23,7 +23,7 @@ func jioAPTable(skip int) string {
 			band = "5 GHz"
 		}
 		status := "disableIcon"
-		if id == 1 || id == 4 || id == 5 {
+		if id == 1 || id == 4 {
 			status = "enableIcon"
 		}
 		fmt.Fprintf(&b, `<tr id="%d"><td class="%s sorting_1"></td><td>ap%d</td><td>%s</td><td>Guest &amp; %d</td><td></td><td>WPA2</td><td>Jio_%d</td></tr>`, id, status, id, band, (id-1)%3, id)
@@ -61,17 +61,16 @@ func TestJioAccessPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if j.SlotCount() != 2 {
-		t.Fatalf("got %d slots, want AP2 and AP3", j.SlotCount())
+	if j.SlotCount() != 4 {
+		t.Fatalf("got %d slots, want AP2, AP3, AP5 and AP6", j.SlotCount())
 	}
-	for slot := 1; slot <= 2; slot++ {
+	for slot := 1; slot <= 4; slot++ {
 		got, err := j.ReadNetwork(slot)
-		if err != nil || got.On || got.SSID != fmt.Sprintf("Guest & %d", slot) || j.FiveGHz(slot) {
+		if err != nil || got.On || got.SSID != fmt.Sprintf("Guest & %d", (slot-1)%2+1) || j.FiveGHz(slot) != (slot > 2) {
 			t.Fatalf("slot %d: %+v %v", slot, got, err)
 		}
 	}
-	// Old draft slots 3 and 4 must never be remapped to a 2.4 GHz network.
-	for _, slot := range []int{0, 3, 4, 5, 6} {
+	for _, slot := range []int{0, 5, 6} {
 		if _, err := j.ReadNetwork(slot); err != errUnexpectedPage {
 			t.Fatalf("read slot %d: %v", slot, err)
 		}
@@ -144,13 +143,18 @@ func TestJioLoginRefused(t *testing.T) {
 }
 
 func TestJioPass(t *testing.T) {
-	for _, scenario := range []string{"AP2", "AP3", "dropped replies", "unconfirmed save", "ignored activation", "ignored revoke", "missing token", "open network"} {
+	for _, scenario := range []string{"AP2", "AP3", "AP5", "AP6", "dropped replies", "unconfirmed save", "ignored activation", "ignored revoke", "missing token", "open network"} {
 		t.Run(scenario, func(t *testing.T) {
 			slot, id := 1, "2"
-			if scenario == "AP3" {
+			switch scenario {
+			case "AP3":
 				slot, id = 2, "3"
+			case "AP5", "dropped replies":
+				slot, id = 3, "5"
+			case "AP6":
+				slot, id = 4, "6"
 			}
-			original := fmt.Sprintf("Guest & %d", slot)
+			original := fmt.Sprintf("Guest & %d", (slot-1)%2+1)
 			ssid, on := original, false
 			var switches, saves atomic.Int32
 			var dropRead atomic.Bool

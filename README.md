@@ -13,6 +13,7 @@ Hop-on adds a second Wi-Fi name to your router, just for guests. They scan a QR 
 ![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)
 ![Platforms: macOS, Linux, Windows, Raspberry Pi](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Raspberry%20Pi-555)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-2a41cc)](LICENSE)
+![Router: Jio JCOW414](https://img.shields.io/badge/router-Jio%20JCOW414-555)
 ![Router: Airtel AOT5221ZY](https://img.shields.io/badge/router-Airtel%20AOT5221ZY-555)
 
 [What you can do](#what-you-can-do) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Security](#security-and-privacy) · [Troubleshooting](#troubleshooting) · [Contributing](CONTRIBUTING.md)
@@ -42,7 +43,7 @@ Hop-on is not a phone app or a new router. It is a small program that runs on a 
 </div>
 
 - **Make a pass** for 30 minutes, 1, 3, 6 or 24 hours, your own length from 5 minutes to 7 days, or until you revoke it.
-- **Choose the band on Airtel.** Jio passes use 2.4 GHz only.
+- **Choose the band.** Both routers offer 2.4 GHz and 5 GHz passes.
 - **Share it** as a QR code, or show or copy the password for a device that cannot scan.
 - **Add 1 hour** to a pass that is running out, or **revoke** it at once.
 - **Run it from your phone** on your home Wi-Fi, with a 6-digit PIN. On an iPhone or iPad, **Share > Add to Home Screen** gives it an icon.
@@ -56,9 +57,9 @@ Guests see a network named like `Hop-on 1 K7Q`, with `5G` added on 5 GHz, not th
 
 **Airtel AOT5221ZY**. Up to six passes, three on each band. Hop-on is not affiliated with or endorsed by Airtel.
 
-**Jio Centrum JCOW414 (experimental, firmware R2.61)**. Up to two 2.4 GHz passes on AP2 and AP3. Keep the original profile assignments. Hop-on only changes AP2 and AP3. The router may briefly restart Wi-Fi when applying changes. If your gateway is at `192.168.29.1`, start Hop-on with `./hopon -router https://192.168.29.1`.
+**Jio Centrum JCOW414 (experimental, firmware R2.61)**. Up to four passes, two on 2.4 GHz (AP2 and AP3) and two on 5 GHz (AP5 and AP6). Keep the original profile assignments. AP1 and AP4 are reserved for your main networks. If your gateway is at `192.168.29.1`, start Hop-on with `./hopon -router https://192.168.29.1`.
 
-Jio hides saved passwords. After signing out or restarting Hop-on, you can still revoke an existing pass. To share a QR code again, revoke the pass and create a new one.
+Applying changes can interrupt Wi-Fi on the same band. For a more reliable connection, run Hop-on over Ethernet or on the other band. Jio hides saved passwords. After signing out or restarting Hop-on, you can still revoke an existing pass. To share a QR code again, revoke the pass and create a new one.
 
 Have a different router? Hop-on will not work with it yet. If you write code, you can [add support for it](CONTRIBUTING.md#add-a-router).
 

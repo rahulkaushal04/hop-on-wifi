@@ -69,8 +69,8 @@ func jioSignIn(c *routerClient, page, user, password string) (Router, error) {
 	return j, nil
 }
 
-func (j *jioRouter) SlotCount() int   { return j.slotCount }
-func (j *jioRouter) FiveGHz(int) bool { return false }
+func (j *jioRouter) SlotCount() int        { return j.slotCount }
+func (j *jioRouter) FiveGHz(slot int) bool { return slot > 2 && slot <= j.slotCount }
 
 // A profile name can be derived from the checked AP id. SSIDs can repeat.
 type jioAP struct {
@@ -180,9 +180,8 @@ func parseJioAPs(page string) ([]jioAP, error) {
 			return nil, errUnexpectedPage
 		}
 	}
-	// Validate all assignments above to catch profiles shared with a main AP.
-	// Expose only AP2 and AP3. A 5 GHz change can interrupt the host connection.
-	return []jioAP{aps[1], aps[2]}, nil
+	// Reserve AP1 and AP4. Keep the two 2.4 GHz slots first for saved passes.
+	return []jioAP{aps[1], aps[2], aps[4], aps[5]}, nil
 }
 
 // Read the editor for this exact row. An SSID alone cannot identify a profile.
