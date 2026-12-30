@@ -143,7 +143,7 @@ func TestJioLoginRefused(t *testing.T) {
 }
 
 func TestJioPass(t *testing.T) {
-	for _, scenario := range []string{"AP2", "AP3", "AP5", "AP6", "dropped replies", "unconfirmed save", "ignored activation", "ignored revoke", "missing token", "open network"} {
+	for _, scenario := range []string{"AP2", "AP3", "AP5", "AP6", "dropped replies", "unconfirmed save", "ignored activation", "ignored revoke", "missing token", "open network", "ambiguous security"} {
 		t.Run(scenario, func(t *testing.T) {
 			slot, id := 1, "2"
 			switch scenario {
@@ -199,7 +199,11 @@ func TestJioPass(t *testing.T) {
 							if scenario == "open network" && name == "security" {
 								label = "Open"
 							}
-							fmt.Fprintf(w, `<select name="dot11Profile.%s"><option selected value="%s">%s</option></select>`, name, label, label)
+							fmt.Fprintf(w, `<select name="dot11Profile.%s"><option selected value="%s">%s</option>`, name, label, label)
+							if scenario == "ambiguous security" && name == "security" {
+								fmt.Fprint(w, `<option selected value="OPEN">Open</option>`)
+							}
+							fmt.Fprint(w, "</select>")
 						}
 					case f.Has("button.config.profiles.profiles." + id):
 						if f.Get("thispage") != "profiles.html" || r.Referer() != "https://"+r.Host+"/platform.cgi?page=profiles.html" {
@@ -247,7 +251,7 @@ func TestJioPass(t *testing.T) {
 			n := Network{On: true, SSID: "Test guest", Key: "test-key-&+42"}
 			err = j.WriteNetwork(slot, n, 30)
 			switch scenario {
-			case "missing token", "open network", "unconfirmed save":
+			case "missing token", "open network", "ambiguous security", "unconfirmed save":
 				if err == nil || switches.Load() != 0 || scenario != "unconfirmed save" && saves.Load() != 0 {
 					t.Fatal("unsafe write")
 				}

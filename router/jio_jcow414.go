@@ -192,17 +192,12 @@ func (j *jioRouter) profile(ap jioAP) (url.Values, error) {
 	if err != nil {
 		return nil, err
 	}
-	inputs := parseInputs(page)
-	if inputs["users.password"] != nil {
-		return nil, ErrSession
+	security := map[string]string{
+		"dot11Profile.security":        "WPA2",
+		"dot11Profile.authMethods":     "PSK",
+		"dot11Profile.pairwiseCiphers": "CCMP",
 	}
-	security := map[string]string{"dot11Profile.security": "WPA2", "dot11Profile.authMethods": "PSK", "dot11Profile.pairwiseCiphers": "CCMP"}
 	form := url.Values{}
-	for name, attrs := range inputs {
-		if (attrs["type"] == "hidden" && !strings.HasPrefix(name, "button.")) || name == "dot11Profile.ssid" || name == "dot11Profile.pskPassAscii" {
-			form.Set(name, attrs["value"])
-		}
-	}
 	doc, err := html.Parse(strings.NewReader(page))
 	if err != nil {
 		return nil, err
@@ -210,8 +205,15 @@ func (j *jioRouter) profile(ap jioAP) (url.Values, error) {
 	submit := "button.config.profiles.profiles." + ap.id
 	for n := range doc.Descendants() {
 		name := jioAttr(n, "name")
-		if (n.DataAtom == atom.Button || n.DataAtom == atom.Input) && name == submit {
-			form.Set(name, jioAttr(n, "value"))
+		if n.DataAtom == atom.Input || n.DataAtom == atom.Button {
+			if name == "users.password" {
+				return nil, ErrSession
+			}
+			hidden := jioAttr(n, "type") == "hidden" && !strings.HasPrefix(name, "button.")
+			if name != "" && (hidden || name == submit || name == "dot11Profile.ssid" || name == "dot11Profile.pskPassAscii") {
+				form.Set(name, jioAttr(n, "value"))
+			}
+			continue
 		}
 		expected, ok := security[name]
 		if n.DataAtom != atom.Select || !ok {
@@ -221,14 +223,19 @@ func (j *jioRouter) profile(ap jioAP) (url.Values, error) {
 			if opt.DataAtom != atom.Option || !slices.ContainsFunc(opt.Attr, func(a html.Attribute) bool { return a.Key == "selected" }) {
 				continue
 			}
-			if !strings.EqualFold(strings.TrimSpace(jioText(opt)), expected) || jioAttr(opt, "value") == "" {
+			if form.Has(name) || !strings.EqualFold(strings.TrimSpace(jioText(opt)), expected) || jioAttr(opt, "value") == "" {
 				return nil, errUnexpectedPage
 			}
 			form.Set(name, jioAttr(opt, "value"))
-			delete(security, name)
 		}
 	}
-	if form.Get("dot11Profile.profileName") != "Jio_"+ap.id || !form.Has("dot11Profile.pskPassAscii") || len(security) != 0 || !form.Has(submit) || form.Get("dot11Profile.ssid") != ap.ssid {
+	for name := range security {
+		if !form.Has(name) {
+			return nil, errUnexpectedPage
+		}
+	}
+	if !form.Has(submit) || !form.Has("dot11Profile.pskPassAscii") ||
+		form.Get("dot11Profile.profileName") != "Jio_"+ap.id || form.Get("dot11Profile.ssid") != ap.ssid {
 		return nil, errUnexpectedPage
 	}
 	return form, nil
@@ -298,17 +305,19 @@ func (j *jioRouter) WriteNetwork(slot int, n Network, _ int) error {
 	if token == "" {
 		return errUnexpectedPage
 	}
+	// Every read refreshes the form token for the next request.
+	readSlot := func() (jioAP, error) {
+		current, fresh, err := j.slot(slot)
+		token = fresh
+		return current, err
+	}
 	action := "disable"
 	if n.On {
 		action = "enable"
 		if err = j.saveProfile(ap, n); err != nil {
 			return err
 		}
-		ap, err = readAfterChange(func() (jioAP, error) {
-			current, fresh, err := j.slot(slot)
-			token = fresh
-			return current, err
-		})
+		ap, err = readAfterChange(readSlot)
 		if err != nil {
 			return err
 		}
@@ -324,10 +333,7 @@ func (j *jioRouter) WriteNetwork(slot int, n Network, _ int) error {
 	if err != nil && !errors.Is(err, errUnreachable) {
 		return err
 	}
-	got, err := readAfterChange(func() (jioAP, error) {
-		current, _, err := j.slot(slot)
-		return current, err
-	})
+	got, err := readAfterChange(readSlot)
 	if err != nil {
 		return err
 	}
