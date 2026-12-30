@@ -1,6 +1,8 @@
 package router
 
 import (
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -8,11 +10,55 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// jioAP holds the two identities needed to manage a spare network. Different
-// profiles can broadcast the same SSID, across bands.
+// The sign-in page identifies the Jio family. Only the signed-in dashboard
+// identifies the model, so check it before reading the wireless settings.
+type jioRouter struct {
+	c     *routerClient
+	slots []jioAP
+}
+
+func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error) {
+	if !strings.HasPrefix(c.base, "https://") || !strings.Contains(page, "Jio Centrum Home Gateway") ||
+		!strings.Contains(page, "button.login.users.dashboard") || parseInputs(page)["thispage"]["value"] != "index.html" {
+		return nil, errUnexpectedPage
+	}
+	// Never replay the password on a redirect, even to another local address.
+	c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	dashboard, err := c.fetchPage("/platform.cgi", url.Values{
+		"thispage": {"index.html"}, "users.username": {user}, "users.password": {password},
+		"button.login.users.dashboard": {"Login"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !strings.Contains(dashboard, "SRCMTF1_JCOW414_") {
+		return nil, ErrSession
+	}
+	j := &jioRouter{c: c}
+	j.slots, err = j.accessPoints()
+	if err != nil {
+		return nil, err
+	}
+	return j, nil
+}
+
+func (j *jioRouter) SlotCount() int { return len(j.slots) }
+func (j *jioRouter) FiveGHz(slot int) bool {
+	return slot > 0 && slot <= len(j.slots) && j.slots[slot-1].fiveGHz
+}
+
+// A profile name can be derived from the checked AP id. SSIDs can repeat.
 type jioAP struct {
-	id, profile, ssid string
-	on, fiveGHz       bool
+	id, ssid    string
+	on, fiveGHz bool
+}
+
+func (j *jioRouter) accessPoints() ([]jioAP, error) {
+	page, err := j.c.fetchPage("/platform.cgi?page=accessPoints.html", nil)
+	if err != nil {
+		return nil, err
+	}
+	return parseJioAPs(page)
 }
 
 func jioAttr(n *html.Node, key string) string {
@@ -95,7 +141,7 @@ func parseJioAPs(page string) ([]jioAP, error) {
 		if on == slices.Contains(classes, "disableIcon") {
 			return nil, errUnexpectedPage
 		}
-		aps[i] = jioAP{id: id, profile: field(6), ssid: jioText(cells[3]), on: on, fiveGHz: i >= 3}
+		aps[i] = jioAP{id: id, ssid: jioText(cells[3]), on: on, fiveGHz: i >= 3}
 	}
 	for _, ap := range aps {
 		if ap.id == "" {
@@ -103,14 +149,4 @@ func parseJioAPs(page string) ([]jioAP, error) {
 		}
 	}
 	return []jioAP{aps[1], aps[2], aps[4], aps[5]}, nil
-}
-
-// readJioAPs only reads the access point inventory. It does not retrieve
-// credentials or infer that a disabled network is safe to overwrite.
-func readJioAPs(c *routerClient) ([]jioAP, error) {
-	page, err := c.fetchPage("/platform.cgi?page=accessPoints.html", nil)
-	if err != nil {
-		return nil, err
-	}
-	return parseJioAPs(page)
 }
