@@ -37,7 +37,8 @@ type Router interface {
 
 // Driver supports one router model.
 type Driver struct {
-	Model string
+	Model     string
+	loginPath string
 	// matchesLoginPage recognises the model from its sign-in page, before anything is sent.
 	matchesLoginPage func(loginPage string) bool
 	// signIn logs in and returns a Router, or ErrSession if the router refuses.
@@ -45,7 +46,7 @@ type Driver struct {
 }
 
 // drivers is every supported model.
-var drivers = []Driver{airtelAOT5221ZY}
+var drivers = []Driver{airtelAOT5221ZY, jioJCOW414}
 
 // ErrSession means the router no longer accepts the session.
 var ErrSession = errors.New("Router sign-in failed, or another admin session is open. The router locks after 3 wrong tries.")
@@ -80,13 +81,27 @@ func newRouterClient(base string) *routerClient {
 
 // fetchPage GETs path, or POSTs form to it.
 func (c *routerClient) fetchPage(path string, form url.Values) (string, error) {
-	var res *http.Response
-	var err error
-	if form == nil {
-		res, err = c.http.Get(c.base + path)
-	} else {
-		res, err = c.http.PostForm(c.base+path, form)
+	return c.fetchWithHeaders(path, form, nil)
+}
+
+func (c *routerClient) fetchWithHeaders(path string, form url.Values, headers http.Header) (string, error) {
+	method := http.MethodGet
+	var bodyReader io.Reader
+	if form != nil {
+		method = http.MethodPost
+		bodyReader = strings.NewReader(form.Encode())
 	}
+	req, err := http.NewRequest(method, c.base+path, bodyReader)
+	if err != nil {
+		return "", errUnreachable
+	}
+	if headers != nil {
+		req.Header = headers.Clone()
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	res, err := c.http.Do(req)
 	if errors.Is(err, ErrCertificateChanged) {
 		return "", errors.Unwrap(err) // without the URL the HTTP client adds
 	}
@@ -105,12 +120,16 @@ func detectDriver(base, certificateFile string) (Driver, *routerClient, string, 
 	if err := c.pinCertificate(certificateFile); err != nil {
 		return Driver{}, nil, "", err
 	}
-	page, err := c.fetchPage("/cgi-bin/login_advance.cgi", nil)
-	if err != nil {
-		return Driver{}, nil, "", err
-	}
 	var supported []string
 	for _, d := range drivers {
+		path := d.loginPath
+		if path == "" {
+			path = "/"
+		}
+		page, err := c.fetchPage(path, nil)
+		if err != nil {
+			return Driver{}, nil, "", err
+		}
 		if d.matchesLoginPage(page) {
 			return d, c, page, nil
 		}
@@ -137,4 +156,17 @@ func SignIn(base, user, password, certificateFile string) (Router, error) {
 		return nil, err
 	}
 	return r, c.rememberCertificate()
+}
+
+// Applying Wi-Fi changes can temporarily disconnect the host. Retry only
+// readback, never the write, a refused login or a certificate mismatch.
+var settleWait, settleStep = 45 * time.Second, 2 * time.Second
+
+func readAfterChange[T any](read func() (T, error)) (T, error) {
+	result, err := read()
+	for end := time.Now().Add(settleWait); errors.Is(err, errUnreachable) && time.Now().Before(end); {
+		time.Sleep(settleStep)
+		result, err = read()
+	}
+	return result, err
 }

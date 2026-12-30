@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"golang.org/x/net/html"
 )
@@ -18,12 +17,10 @@ import (
 // The spare networks are on Wireless > More AP.
 var airtelAOT5221ZY = Driver{
 	Model:            "Airtel AOT5221ZY",
+	loginPath:        "/cgi-bin/login_advance.cgi",
 	matchesLoginPage: func(page string) bool { return strings.Contains(page, "AOT5221ZY") },
 	signIn:           airtelSignIn,
 }
-
-// Saving restarts Wi-Fi, which cuts off a computer on Wi-Fi for a few seconds. Variables so tests can shorten them.
-var settleWait, settleStep = 45 * time.Second, 2 * time.Second
 
 // airtelRouter is a signed-in Airtel AOT5221ZY.
 type airtelRouter struct {
@@ -234,11 +231,7 @@ func (a *airtelRouter) WriteNetwork(slot int, n Network, minutes int) error {
 	}
 	// The connection can drop while Wi-Fi restarts, so the read-back below decides the result.
 	_, _ = a.c.fetchPage(prefix+"moreAP.cgi", form)
-	after, _, err := a.readSlot(slot)
-	for end := time.Now().Add(settleWait); errors.Is(err, errUnreachable) && time.Now().Before(end); {
-		time.Sleep(settleStep)
-		after, _, err = a.readSlot(slot)
-	}
+	after, err := readAfterChange(func() (Network, error) { return a.ReadNetwork(slot) })
 	if err != nil {
 		return err
 	}

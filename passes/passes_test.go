@@ -403,3 +403,27 @@ func TestEveryPassGetsItsOwnNetworkName(t *testing.T) {
 		}
 	}
 }
+
+func TestMaskedKey(t *testing.T) {
+	f, m, file, _ := setup(t)
+	p, err := m.Create("Study group", 60, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := m.Key(p.Slot)
+	f.nets[p.Slot].Key = ""
+	if err = m.Sync(); err != nil || key == "" || m.Key(p.Slot) != key {
+		t.Fatal("lost generated key during sync", err)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil || strings.Contains(string(data), key) {
+		t.Fatal("key persisted or file unavailable", err)
+	}
+	m.SignOut()
+	if err = m.SignIn("admin", "right"); err != nil || m.Key(p.Slot) != "" {
+		t.Fatal("recovered a masked key after sign-out", err)
+	}
+	if err = m.Remove(p.Slot); err != nil || f.nets[p.Slot].On {
+		t.Fatal("could not revoke without the original key", err)
+	}
+}
