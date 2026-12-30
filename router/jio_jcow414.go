@@ -30,9 +30,17 @@ type jioRouter struct {
 	slots []jioAP
 }
 
-// The Jio console sends the gateway origin and the sign-in page as referrer.
+// Each settings form is submitted from its corresponding list page.
 func (j *jioRouter) fetch(path string, form url.Values) (string, error) {
-	return j.c.fetchWithHeaders(path, form, http.Header{"User-Agent": {"Mozilla/5.0"}, "Origin": {j.c.base}, "Referer": {j.c.base + "/"}})
+	h := http.Header{"User-Agent": {"Mozilla/5.0"}, "Origin": {j.c.base}, "Referer": {j.c.base + "/"}}
+	switch form.Get("thispage") {
+	case "profiles.html", "accessPoints.html":
+		h.Set("Referer", j.c.base+"/platform.cgi?page="+form.Get("thispage"))
+		if form.Has("configRowId") {
+			h.Set("X-Requested-With", "XMLHttpRequest")
+		}
+	}
+	return j.c.fetchWithHeaders(path, form, h)
 }
 
 func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error) {
@@ -261,6 +269,7 @@ func (j *jioRouter) saveProfile(ap jioAP, n Network) error {
 	if form.Get("token") == "" || len(n.Key) < 8 || len(n.Key) > 63 || n.SSID == "" {
 		return errUnexpectedPage
 	}
+	form.Set("thispage", "profiles.html")
 	form.Set("dot11Profile.ssid", n.SSID)
 	form.Set("dot11Profile.pskPassAscii", n.Key)
 	response, err := j.fetch("/platform.cgi", form)

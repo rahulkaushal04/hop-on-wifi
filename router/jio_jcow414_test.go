@@ -172,6 +172,9 @@ func TestJioPass(t *testing.T) {
 							fmt.Fprintf(w, `<select name="dot11Profile.%s"><option selected value="%s">%s</option></select>`, name, label, label)
 						}
 					case f.Has("button.config.profiles.profiles.2"):
+						if f.Get("thispage") != "profiles.html" || r.Referer() != "https://"+r.Host+"/platform.cgi?page=profiles.html" {
+							t.Error("missing profile page context")
+						}
 						saves.Add(1)
 						if on || f.Get("token") != "editor-token" || f.Get("dot11Profile.security") != "WPA2" {
 							t.Error("unsafe profile save")
