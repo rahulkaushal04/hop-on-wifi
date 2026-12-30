@@ -36,6 +36,9 @@ const jioLogin = `<title>Jio Centrum Home Gateway : </title>
 
 func TestJioAccessPoints(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != "https://"+r.Host || r.Referer() != "https://"+r.Host+"/" {
+			t.Error("missing gateway origin or referrer")
+		}
 		if r.Method == "POST" && r.URL.Path == "/platform.cgi" {
 			if r.PostFormValue("users.username") != "user" || r.PostFormValue("users.password") != "a&b +" || r.PostFormValue("button.login.users.dashboard") != "Login" || r.PostFormValue("thispage") != "index.html" {
 				t.Error("wrong sign-in form")

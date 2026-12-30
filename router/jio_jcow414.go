@@ -17,6 +17,11 @@ type jioRouter struct {
 	slots []jioAP
 }
 
+// The Jio console sends the gateway origin and the sign-in page as referrer.
+func (j *jioRouter) fetch(path string, form url.Values) (string, error) {
+	return j.c.fetchWithHeaders(path, form, http.Header{"Origin": {j.c.base}, "Referer": {j.c.base + "/"}})
+}
+
 func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error) {
 	if !strings.HasPrefix(c.base, "https://") || !strings.Contains(page, "Jio Centrum Home Gateway") ||
 		!strings.Contains(page, "button.login.users.dashboard") || parseInputs(page)["thispage"]["value"] != "index.html" {
@@ -24,7 +29,8 @@ func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error)
 	}
 	// Never replay the password on a redirect, even to another local address.
 	c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	dashboard, err := c.fetchPage("/platform.cgi", url.Values{
+	j := &jioRouter{c: c}
+	dashboard, err := j.fetch("/platform.cgi", url.Values{
 		"thispage": {"index.html"}, "users.username": {user}, "users.password": {password},
 		"button.login.users.dashboard": {"Login"},
 	})
@@ -34,7 +40,6 @@ func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error)
 	if !strings.Contains(dashboard, "SRCMTF1_JCOW414_") {
 		return nil, ErrSession
 	}
-	j := &jioRouter{c: c}
 	j.slots, err = j.accessPoints()
 	if err != nil {
 		return nil, err
@@ -54,7 +59,7 @@ type jioAP struct {
 }
 
 func (j *jioRouter) accessPoints() ([]jioAP, error) {
-	page, err := j.c.fetchPage("/platform.cgi?page=accessPoints.html", nil)
+	page, err := j.fetch("/platform.cgi?page=accessPoints.html", nil)
 	if err != nil {
 		return nil, err
 	}

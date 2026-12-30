@@ -80,13 +80,27 @@ func newRouterClient(base string) *routerClient {
 
 // fetchPage GETs path, or POSTs form to it.
 func (c *routerClient) fetchPage(path string, form url.Values) (string, error) {
-	var res *http.Response
-	var err error
-	if form == nil {
-		res, err = c.http.Get(c.base + path)
-	} else {
-		res, err = c.http.PostForm(c.base+path, form)
+	return c.fetchWithHeaders(path, form, nil)
+}
+
+func (c *routerClient) fetchWithHeaders(path string, form url.Values, headers http.Header) (string, error) {
+	method := http.MethodGet
+	var bodyReader io.Reader
+	if form != nil {
+		method = http.MethodPost
+		bodyReader = strings.NewReader(form.Encode())
 	}
+	req, err := http.NewRequest(method, c.base+path, bodyReader)
+	if err != nil {
+		return "", errUnreachable
+	}
+	if headers != nil {
+		req.Header = headers.Clone()
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	res, err := c.http.Do(req)
 	if errors.Is(err, ErrCertificateChanged) {
 		return "", errors.Unwrap(err) // without the URL the HTTP client adds
 	}
