@@ -56,7 +56,7 @@ Guests see a network named like `Hop-on 1 K7Q`, with `5G` added on 5 GHz, not th
 
 **Airtel AOT5221ZY**. Hop-on is not affiliated with or endorsed by Airtel.
 
-**Jio Centrum JCOW414 (experimental)**. On firmware R2.61, sign-in and discovery have been checked on hardware. Creating and revoking passes from Go still need hardware testing. Start with `./hopon -router https://192.168.29.1` if that is your gateway address. The driver reserves AP1 and AP4 for your main networks and expects the original profile assignments.
+**Jio Centrum JCOW414 (experimental)**. On firmware R2.61, sign-in and discovery have been checked on hardware. Creating and revoking passes from Go still need hardware testing. The gateway hides saved passwords. After signing out or restarting Hop-on, revoke and recreate a pass to share its QR code again. Start with `./hopon -router https://192.168.29.1` if that is your gateway address. The driver reserves AP1 and AP4 for your main networks and expects the original profile assignments.
 
 Have a different router? Hop-on will not work with it yet. If you write code, you can [add support for it](CONTRIBUTING.md#add-a-router).
 

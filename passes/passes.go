@@ -217,7 +217,11 @@ func (m *Manager) syncLocked() error {
 		}
 		switch {
 		case network.On && network.SSID == p.SSID:
-			p.Pending, m.keys[p.Slot] = false, network.Key
+			p.Pending = false
+			// Some routers mask the key. Retain the generated one only for this same pass.
+			if network.Key != "" {
+				m.keys[p.Slot] = network.Key
+			}
 			kept = append(kept, p)
 		case network.On && p.Pending:
 			kept = append(kept, p) // see confirmLocked
@@ -403,7 +407,10 @@ func (m *Manager) confirmLocked(slot int) error {
 	case !network.On:
 		m.forgetLocked(slot)
 	case network.SSID == m.passes[i].SSID:
-		m.passes[i].Pending, m.keys[slot] = false, network.Key
+		m.passes[i].Pending = false
+		if network.Key != "" {
+			m.keys[slot] = network.Key
+		}
 	default:
 		return nil // on, but not readable as ours: keep it, so it can still be revoked
 	}

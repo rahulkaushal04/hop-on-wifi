@@ -135,9 +135,9 @@ func TestJioLoginRefused(t *testing.T) {
 }
 
 func TestJioPass(t *testing.T) {
-	for _, scenario := range []string{"create and revoke", "wrong key", "ignored activation", "ignored revoke", "missing token", "open network"} {
+	for _, scenario := range []string{"create and revoke", "unconfirmed save", "ignored activation", "ignored revoke", "missing token", "open network"} {
 		t.Run(scenario, func(t *testing.T) {
-			ssid, key, on := "Guest & 1", "original-test-key", false
+			ssid, on := "Guest & 1", false
 			var switches, saves atomic.Int32
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.RequestURI() {
@@ -164,7 +164,7 @@ func TestJioPass(t *testing.T) {
 						if scenario != "missing token" {
 							fmt.Fprint(w, `<input type="hidden" name="token" value="editor-token">`)
 						}
-						fmt.Fprintf(w, `<input name="dot11Profile.ssid" value="%s"><input name="dot11Profile.pskPassAscii" type="password" value="%s"><button name="button.config.profiles.profiles.2" value="Save">Save</button>`, html.EscapeString(ssid), html.EscapeString(key))
+						fmt.Fprintf(w, `<input type="hidden" name="dot11Profile.profileName" value="Jio_2"><input name="dot11Profile.ssid" value="%s"><input name="dot11Profile.pskPassAscii" type="password" value="%s"><button name="button.config.profiles.profiles.2" value="Save">Save</button>`, html.EscapeString(ssid), "********")
 						for name, label := range map[string]string{"security": "WPA2", "authMethods": "PSK", "pairwiseCiphers": "CCMP"} {
 							if scenario == "open network" && name == "security" {
 								label = "Open"
@@ -177,8 +177,11 @@ func TestJioPass(t *testing.T) {
 							t.Error("unsafe profile save")
 						}
 						ssid = f.Get("dot11Profile.ssid")
-						if scenario != "wrong key" {
-							key = f.Get("dot11Profile.pskPassAscii")
+						if scenario != "unconfirmed save" {
+							if f.Get("dot11Profile.pskPassAscii") == "" {
+								t.Error("missing key")
+							}
+							fmt.Fprint(w, "Operation succeeded")
 						}
 					case f.Has("button.enable.accessPoints.accessPoints") || f.Has("button.disable.accessPoints.accessPoints"):
 						switches.Add(1)
@@ -209,8 +212,8 @@ func TestJioPass(t *testing.T) {
 			}
 			err = j.WriteNetwork(1, n, 30)
 			switch scenario {
-			case "missing token", "open network", "wrong key":
-				if err == nil || switches.Load() != 0 || scenario != "wrong key" && saves.Load() != 0 {
+			case "missing token", "open network", "unconfirmed save":
+				if err == nil || switches.Load() != 0 || scenario != "unconfirmed save" && saves.Load() != 0 {
 					t.Fatal("unsafe write")
 				}
 				return
@@ -229,7 +232,15 @@ func TestJioPass(t *testing.T) {
 			if err := j.WriteNetwork(1, n, 60); err != nil || saves.Load() != 1 || switches.Load() != 1 {
 				t.Fatal("extension changed AP", err)
 			}
+			j, err = SignIn(server.URL, "user", "password", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := j.ReadNetwork(1); err != nil || !got.On || got.Key != "" || got.SSID != n.SSID {
+				t.Fatalf("restart: %+v %v", got, err)
+			}
 			n.On = false
+			n.Key = "replacement-key"
 			err = j.WriteNetwork(1, n, 0)
 			if scenario == "ignored revoke" {
 				if err != errJioUnconfirmed {

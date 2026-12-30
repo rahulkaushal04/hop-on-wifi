@@ -222,7 +222,7 @@ func (j *jioRouter) profile(ap jioAP) (url.Values, error) {
 			delete(security, name)
 		}
 	}
-	if len(security) != 0 || !form.Has(submit) || form.Get("dot11Profile.ssid") != ap.ssid {
+	if form.Get("dot11Profile.profileName") != "Jio_"+ap.id || !form.Has("dot11Profile.pskPassAscii") || len(security) != 0 || !form.Has(submit) || form.Get("dot11Profile.ssid") != ap.ssid {
 		return nil, errUnexpectedPage
 	}
 	return form, nil
@@ -244,98 +244,83 @@ func (j *jioRouter) ReadNetwork(slot int) (Network, error) {
 	if err != nil {
 		return Network{}, err
 	}
-	n := Network{On: ap.on, SSID: ap.ssid}
-	if !ap.on {
-		return n, nil
-	}
-	f, err := j.profile(ap)
-	if err != nil {
-		return Network{}, err
-	}
-	n.Key = f.Get("dot11Profile.pskPassAscii")
-	if len(n.Key) < 8 || strings.Trim(n.Key, "*") == "" {
-		return Network{}, errUnexpectedPage
-	}
-	return n, nil
+	// R2.61 masks the stored key. The pass manager keeps generated keys
+	// in memory and can still revoke the network after a restart.
+	return Network{On: ap.on, SSID: ap.ssid}, nil
 }
 
 var errJioUnconfirmed = errors.New("The Jio gateway did not confirm the requested network settings.")
 
-// Hop-on handles expiry on both bands. Never enable a profile before verifying
-// the new credentials, or rewrite a network that is already in use.
+// R2.61 masks the key, so require a positive save acknowledgement as
+// well as a fresh read of the SSID before enabling the access point.
+func (j *jioRouter) saveProfile(ap jioAP, n Network) error {
+	form, err := j.profile(ap)
+	if err != nil {
+		return err
+	}
+	if form.Get("token") == "" || len(n.Key) < 8 || len(n.Key) > 63 || n.SSID == "" {
+		return errUnexpectedPage
+	}
+	form.Set("dot11Profile.ssid", n.SSID)
+	form.Set("dot11Profile.pskPassAscii", n.Key)
+	response, err := j.fetch("/platform.cgi", form)
+	if err != nil {
+		return err
+	}
+	if parseInputs(response)["users.password"] != nil {
+		return ErrSession
+	}
+	if !strings.Contains(response, "Operation succeeded") {
+		return errJioUnconfirmed
+	}
+	return nil
+}
+
+// Hop-on handles expiry on both bands. Extending a pass needs no router change.
 func (j *jioRouter) WriteNetwork(slot int, n Network, _ int) error {
 	ap, token, err := j.slot(slot)
 	if err != nil {
 		return err
 	}
-	if ap.on {
-		if ap.ssid != n.SSID {
-			return errJioUnconfirmed
-		}
-		if n.On {
-			current, err := j.ReadNetwork(slot)
-			if err != nil {
-				return err
-			}
-			if current != n {
-				return errJioUnconfirmed
-			}
-			return nil
-		}
-	} else if !n.On {
-		return nil
+	if ap.on && ap.ssid != n.SSID {
+		return errJioUnconfirmed
 	}
-	action := "disable"
-	if n.On {
-		action = "enable"
-		form, err := j.profile(ap)
-		if err != nil {
-			return err
-		}
-		if form.Get("token") == "" || token == "" || len(n.Key) < 8 || len(n.Key) > 63 || n.SSID == "" {
-			return errUnexpectedPage
-		}
-		form.Set("dot11Profile.ssid", n.SSID)
-		form.Set("dot11Profile.pskPassAscii", n.Key)
-		if _, err = j.fetch("/platform.cgi", form); err != nil {
-			return err
-		}
-		ap, _, err = j.slot(slot)
-		if err != nil {
-			return err
-		}
-		if ap.on || ap.ssid != n.SSID {
-			return errJioUnconfirmed
-		}
-		saved, err := j.profile(ap)
-		if err != nil {
-			return err
-		}
-		if saved.Get("dot11Profile.pskPassAscii") != n.Key {
-			return errJioUnconfirmed
-		}
-		// Opening the profile may have invalidated the earlier status token.
-		ap, token, err = j.slot(slot)
-		if err != nil {
-			return err
-		}
-		if ap.on || ap.ssid != n.SSID {
-			return errJioUnconfirmed
-		}
+	if ap.on == n.On {
+		return nil
 	}
 	if token == "" {
 		return errUnexpectedPage
 	}
-	_, err = j.fetch("/platform.cgi", url.Values{"thispage": {"accessPoints.html"}, "token": {token}, "accessPoints.checkbox": {ap.id}, "button." + action + ".accessPoints.accessPoints": {action}})
+	action := "disable"
+	if n.On {
+		action = "enable"
+		if err = j.saveProfile(ap, n); err != nil {
+			return err
+		}
+		ap, token, err = j.slot(slot)
+		if err != nil {
+			return err
+		}
+		if ap.on || ap.ssid != n.SSID || token == "" {
+			return errJioUnconfirmed
+		}
+	}
+	_, err = j.fetch("/platform.cgi", url.Values{
+		"thispage": {"accessPoints.html"}, "token": {token},
+		"accessPoints.checkbox": {ap.id}, "button." + action + ".accessPoints.accessPoints": {action},
+	})
 	if err != nil {
 		return err
 	}
-	got, err := j.ReadNetwork(slot)
+	got, _, err := j.slot(slot)
 	if err != nil {
 		return err
 	}
-	if got.On != n.On || n.On && got != n {
+	if got.on != n.On || got.ssid != n.SSID {
 		return errJioUnconfirmed
+	}
+	if !n.On {
+		return j.saveProfile(got, n)
 	}
 	return nil
 }
