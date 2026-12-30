@@ -157,3 +157,16 @@ func SignIn(base, user, password, certificateFile string) (Router, error) {
 	}
 	return r, c.rememberCertificate()
 }
+
+// Applying Wi-Fi changes can temporarily disconnect the host. Retry only
+// readback, never the write, a refused login or a certificate mismatch.
+var settleWait, settleStep = 45 * time.Second, 2 * time.Second
+
+func readAfterChange[T any](read func() (T, error)) (T, error) {
+	result, err := read()
+	for end := time.Now().Add(settleWait); errors.Is(err, errUnreachable) && time.Now().Before(end); {
+		time.Sleep(settleStep)
+		result, err = read()
+	}
+	return result, err
+}

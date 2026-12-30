@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func jioAPTable(skip int) string {
@@ -143,7 +144,7 @@ func TestJioLoginRefused(t *testing.T) {
 }
 
 func TestJioPass(t *testing.T) {
-	for _, scenario := range []string{"AP2", "AP3", "unconfirmed save", "ignored activation", "ignored revoke", "missing token", "open network"} {
+	for _, scenario := range []string{"AP2", "AP3", "dropped replies", "unconfirmed save", "ignored activation", "ignored revoke", "missing token", "open network"} {
 		t.Run(scenario, func(t *testing.T) {
 			slot, id := 1, "2"
 			if scenario == "AP3" {
@@ -152,6 +153,12 @@ func TestJioPass(t *testing.T) {
 			original := fmt.Sprintf("Guest & %d", slot)
 			ssid, on := original, false
 			var switches, saves atomic.Int32
+			var dropRead atomic.Bool
+			if scenario == "dropped replies" {
+				wait, step := settleWait, settleStep
+				settleWait, settleStep = time.Second, time.Millisecond
+				t.Cleanup(func() { settleWait, settleStep = wait, step })
+			}
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.RequestURI() {
 				case "/cgi-bin/login_advance.cgi":
@@ -159,6 +166,9 @@ func TestJioPass(t *testing.T) {
 				case "/":
 					fmt.Fprint(w, jioLogin)
 				case "/platform.cgi?page=accessPoints.html":
+					if dropRead.Swap(false) {
+						panic(http.ErrAbortHandler)
+					}
 					// The 5 GHz rows use the same SSIDs. Change only the selected row.
 					prefix, row, _ := strings.Cut(jioAPTable(0), `<tr id="`+id+`">`)
 					row = strings.Replace(row, html.EscapeString(original), html.EscapeString(ssid), 1)
@@ -196,6 +206,9 @@ func TestJioPass(t *testing.T) {
 							t.Error("unsafe profile save")
 						}
 						ssid = f.Get("dot11Profile.ssid")
+						if scenario == "dropped replies" && saves.Load() == 1 {
+							dropRead.Store(true)
+						}
 						if scenario != "unconfirmed save" {
 							if f.Get("dot11Profile.pskPassAscii") == "" {
 								t.Error("missing key")
@@ -210,6 +223,10 @@ func TestJioPass(t *testing.T) {
 						enable := f.Has("button.enable.accessPoints.accessPoints")
 						if enable && scenario != "ignored activation" || !enable && scenario != "ignored revoke" {
 							on = enable
+							if scenario == "dropped replies" {
+								dropRead.Store(true)
+								panic(http.ErrAbortHandler)
+							}
 						}
 					default:
 						t.Error("unexpected form")
@@ -256,6 +273,9 @@ func TestJioPass(t *testing.T) {
 			n.On = false
 			n.Key = "replacement-key"
 			err = j.WriteNetwork(slot, n, 0)
+			if switches.Load() != 2 {
+				t.Fatal("unexpected toggle count", switches.Load())
+			}
 			if scenario == "ignored revoke" {
 				if err != errJioUnconfirmed {
 					t.Fatal("unconfirmed revoke", err)
@@ -264,5 +284,31 @@ func TestJioPass(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestReadAfterChangeStopsOnOtherErrors(t *testing.T) {
+	for _, want := range []error{ErrSession, ErrCertificateChanged, errUnexpectedPage} {
+		attempts := 0
+		_, err := readAfterChange(func() (Network, error) {
+			attempts++
+			if attempts > 1 {
+				t.Fatal("retried a non-connectivity error")
+			}
+			return Network{}, want
+		})
+		if err != want {
+			t.Fatalf("got %v, want %v", err, want)
+		}
+	}
+}
+
+func TestReadAfterChangeTimesOut(t *testing.T) {
+	old := settleWait
+	settleWait = 0
+	defer func() { settleWait = old }()
+	_, err := readAfterChange(func() (Network, error) { return Network{}, errUnreachable })
+	if err != errUnreachable {
+		t.Fatalf("got %v, want unreachable", err)
 	}
 }

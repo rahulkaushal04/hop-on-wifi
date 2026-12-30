@@ -305,7 +305,11 @@ func (j *jioRouter) WriteNetwork(slot int, n Network, _ int) error {
 		if err = j.saveProfile(ap, n); err != nil {
 			return err
 		}
-		ap, token, err = j.slot(slot)
+		ap, err = readAfterChange(func() (jioAP, error) {
+			current, fresh, err := j.slot(slot)
+			token = fresh
+			return current, err
+		})
 		if err != nil {
 			return err
 		}
@@ -317,10 +321,14 @@ func (j *jioRouter) WriteNetwork(slot int, n Network, _ int) error {
 		"thispage": {"accessPoints.html"}, "token": {token},
 		"accessPoints.checkbox": {ap.id}, "button." + action + ".accessPoints.accessPoints": {action},
 	})
-	if err != nil {
+	// A lost toggle reply is ambiguous. Verify the actual state before deciding.
+	if err != nil && !errors.Is(err, errUnreachable) {
 		return err
 	}
-	got, _, err := j.slot(slot)
+	got, err := readAfterChange(func() (jioAP, error) {
+		current, _, err := j.slot(slot)
+		return current, err
+	})
 	if err != nil {
 		return err
 	}
