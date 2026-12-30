@@ -1,6 +1,7 @@
 package router
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -9,6 +10,18 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
+
+var jioJCOW414 = Driver{
+	Model:            "Jio Centrum",
+	matchesLoginPage: jioLoginPage,
+	signIn: func(c *routerClient, page, user, password string) (Router, error) {
+		return jioSignIn(c, page, user, password)
+	},
+}
+
+func jioLoginPage(page string) bool {
+	return strings.Contains(page, "Jio Centrum Home Gateway") && strings.Contains(page, "button.login.users.dashboard") && parseInputs(page)["thispage"]["value"] == "index.html"
+}
 
 // The sign-in page identifies the Jio family. Only signed-in pages
 // identify the model. Check the firmware before trusting the AP table.
@@ -19,12 +32,11 @@ type jioRouter struct {
 
 // The Jio console sends the gateway origin and the sign-in page as referrer.
 func (j *jioRouter) fetch(path string, form url.Values) (string, error) {
-	return j.c.fetchWithHeaders(path, form, http.Header{"Origin": {j.c.base}, "Referer": {j.c.base + "/"}})
+	return j.c.fetchWithHeaders(path, form, http.Header{"User-Agent": {"Mozilla/5.0"}, "Origin": {j.c.base}, "Referer": {j.c.base + "/"}})
 }
 
 func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error) {
-	if !strings.HasPrefix(c.base, "https://") || !strings.Contains(page, "Jio Centrum Home Gateway") ||
-		!strings.Contains(page, "button.login.users.dashboard") || parseInputs(page)["thispage"]["value"] != "index.html" {
+	if !strings.HasPrefix(c.base, "https://") || !jioLoginPage(page) {
 		return nil, errUnexpectedPage
 	}
 	// Never replay the password on a redirect, even to another local address.
@@ -43,7 +55,7 @@ func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error)
 	if strings.Contains(dashboard, "SRCMTF1_") && !strings.Contains(dashboard, "SRCMTF1_JCOW414_") {
 		return nil, errUnexpectedPage
 	}
-	j.slots, err = j.accessPoints()
+	j.slots, _, err = j.accessPoints()
 	if err != nil {
 		return nil, err
 	}
@@ -61,18 +73,19 @@ type jioAP struct {
 	on, fiveGHz bool
 }
 
-func (j *jioRouter) accessPoints() ([]jioAP, error) {
+func (j *jioRouter) accessPoints() ([]jioAP, string, error) {
 	page, err := j.fetch("/platform.cgi?page=accessPoints.html", nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if !strings.Contains(page, "SRCMTF1_JCOW414_") {
 		if parseInputs(page)["users.password"] != nil {
-			return nil, ErrSession
+			return nil, "", ErrSession
 		}
-		return nil, errUnexpectedPage
+		return nil, "", errUnexpectedPage
 	}
-	return parseJioAPs(page)
+	aps, err := parseJioAPs(page)
+	return aps, parseInputs(page)["token"]["value"], err
 }
 
 func jioAttr(n *html.Node, key string) string {
@@ -163,4 +176,166 @@ func parseJioAPs(page string) ([]jioAP, error) {
 		}
 	}
 	return []jioAP{aps[1], aps[2], aps[4], aps[5]}, nil
+}
+
+// Read the editor for this exact row. An SSID alone cannot identify a profile.
+func (j *jioRouter) profile(ap jioAP) (url.Values, error) {
+	page, err := j.fetch("/platform.cgi", url.Values{
+		"button.edit.profiles.profiles." + ap.id: {"edit"}, "thispage": {"profiles.html"}, "configRowId": {ap.id},
+	})
+	if err != nil {
+		return nil, err
+	}
+	inputs := parseInputs(page)
+	if inputs["users.password"] != nil {
+		return nil, ErrSession
+	}
+	security := map[string]string{"dot11Profile.security": "WPA2", "dot11Profile.authMethods": "PSK", "dot11Profile.pairwiseCiphers": "CCMP"}
+	form := url.Values{}
+	for name, attrs := range inputs {
+		if (attrs["type"] == "hidden" && !strings.HasPrefix(name, "button.")) || name == "dot11Profile.ssid" || name == "dot11Profile.pskPassAscii" {
+			form.Set(name, attrs["value"])
+		}
+	}
+	doc, err := html.Parse(strings.NewReader(page))
+	if err != nil {
+		return nil, err
+	}
+	submit := "button.config.profiles.profiles." + ap.id
+	for n := range doc.Descendants() {
+		name := jioAttr(n, "name")
+		if (n.DataAtom == atom.Button || n.DataAtom == atom.Input) && name == submit {
+			form.Set(name, jioAttr(n, "value"))
+		}
+		expected, ok := security[name]
+		if n.DataAtom != atom.Select || !ok {
+			continue
+		}
+		for opt := range n.Descendants() {
+			if opt.DataAtom != atom.Option || !slices.ContainsFunc(opt.Attr, func(a html.Attribute) bool { return a.Key == "selected" }) {
+				continue
+			}
+			if !strings.EqualFold(strings.TrimSpace(jioText(opt)), expected) || jioAttr(opt, "value") == "" {
+				return nil, errUnexpectedPage
+			}
+			form.Set(name, jioAttr(opt, "value"))
+			delete(security, name)
+		}
+	}
+	if len(security) != 0 || !form.Has(submit) || form.Get("dot11Profile.ssid") != ap.ssid {
+		return nil, errUnexpectedPage
+	}
+	return form, nil
+}
+
+func (j *jioRouter) slot(slot int) (jioAP, string, error) {
+	if slot < 1 || slot > j.SlotCount() {
+		return jioAP{}, "", errUnexpectedPage
+	}
+	aps, token, err := j.accessPoints()
+	if err != nil {
+		return jioAP{}, "", err
+	}
+	return aps[slot-1], token, nil
+}
+
+func (j *jioRouter) ReadNetwork(slot int) (Network, error) {
+	ap, _, err := j.slot(slot)
+	if err != nil {
+		return Network{}, err
+	}
+	n := Network{On: ap.on, SSID: ap.ssid}
+	if !ap.on {
+		return n, nil
+	}
+	f, err := j.profile(ap)
+	if err != nil {
+		return Network{}, err
+	}
+	n.Key = f.Get("dot11Profile.pskPassAscii")
+	if len(n.Key) < 8 || strings.Trim(n.Key, "*") == "" {
+		return Network{}, errUnexpectedPage
+	}
+	return n, nil
+}
+
+var errJioUnconfirmed = errors.New("The Jio gateway did not confirm the requested network settings.")
+
+// Hop-on handles expiry on both bands. Never enable a profile before verifying
+// the new credentials, or rewrite a network that is already in use.
+func (j *jioRouter) WriteNetwork(slot int, n Network, _ int) error {
+	ap, token, err := j.slot(slot)
+	if err != nil {
+		return err
+	}
+	if ap.on {
+		if ap.ssid != n.SSID {
+			return errJioUnconfirmed
+		}
+		if n.On {
+			current, err := j.ReadNetwork(slot)
+			if err != nil {
+				return err
+			}
+			if current != n {
+				return errJioUnconfirmed
+			}
+			return nil
+		}
+	} else if !n.On {
+		return nil
+	}
+	action := "disable"
+	if n.On {
+		action = "enable"
+		form, err := j.profile(ap)
+		if err != nil {
+			return err
+		}
+		if form.Get("token") == "" || token == "" || len(n.Key) < 8 || len(n.Key) > 63 || n.SSID == "" {
+			return errUnexpectedPage
+		}
+		form.Set("dot11Profile.ssid", n.SSID)
+		form.Set("dot11Profile.pskPassAscii", n.Key)
+		if _, err = j.fetch("/platform.cgi", form); err != nil {
+			return err
+		}
+		ap, _, err = j.slot(slot)
+		if err != nil {
+			return err
+		}
+		if ap.on || ap.ssid != n.SSID {
+			return errJioUnconfirmed
+		}
+		saved, err := j.profile(ap)
+		if err != nil {
+			return err
+		}
+		if saved.Get("dot11Profile.pskPassAscii") != n.Key {
+			return errJioUnconfirmed
+		}
+		// Opening the profile may have invalidated the earlier status token.
+		ap, token, err = j.slot(slot)
+		if err != nil {
+			return err
+		}
+		if ap.on || ap.ssid != n.SSID {
+			return errJioUnconfirmed
+		}
+	}
+	if token == "" {
+		return errUnexpectedPage
+	}
+	_, err = j.fetch("/platform.cgi", url.Values{"thispage": {"accessPoints.html"}, "token": {token}, "accessPoints.checkbox": {ap.id}, "button." + action + ".accessPoints.accessPoints": {action}})
+	if err != nil {
+		return err
+	}
+	got, err := j.ReadNetwork(slot)
+	if err != nil {
+		return err
+	}
+	if got.On != n.On || n.On && got != n {
+		return errJioUnconfirmed
+	}
+	return nil
 }

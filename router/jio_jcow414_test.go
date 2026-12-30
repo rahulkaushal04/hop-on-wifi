@@ -2,6 +2,7 @@ package router
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -128,6 +129,114 @@ func TestJioLoginRefused(t *testing.T) {
 			}
 			if _, err := jioSignIn(c, jioLogin, "u", "p"); err != want || attempts.Load() != 1 {
 				t.Fatalf("requests=%d, err=%v", attempts.Load(), err)
+			}
+		})
+	}
+}
+
+func TestJioPass(t *testing.T) {
+	for _, scenario := range []string{"create and revoke", "wrong key", "ignored activation", "ignored revoke", "missing token", "open network"} {
+		t.Run(scenario, func(t *testing.T) {
+			ssid, key, on := "Guest & 1", "original-test-key", false
+			var switches, saves atomic.Int32
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.RequestURI() {
+				case "/cgi-bin/login_advance.cgi":
+					http.NotFound(w, r)
+				case "/":
+					fmt.Fprint(w, jioLogin)
+				case "/platform.cgi?page=accessPoints.html":
+					table := strings.Replace(jioAPTable(0), "Guest &amp; 1", html.EscapeString(ssid), 1)
+					if on {
+						table = strings.Replace(table, `id="2"><td class="disableIcon`, `id="2"><td class="enableIcon`, 1)
+					}
+					fmt.Fprint(w, `SRCMTF1_JCOW414_R2.61<input name="token" value="ap-token">`, table)
+				case "/platform.cgi":
+					r.ParseForm()
+					f := r.PostForm
+					switch {
+					case f.Has("button.login.users.dashboard"):
+						fmt.Fprint(w, "SRCMTF1_JCOW414_R2.61")
+					case f.Has("button.edit.profiles.profiles.2"):
+						if f.Get("configRowId") != "2" || f.Get("thispage") != "profiles.html" {
+							t.Error("wrong editor")
+						}
+						if scenario != "missing token" {
+							fmt.Fprint(w, `<input type="hidden" name="token" value="editor-token">`)
+						}
+						fmt.Fprintf(w, `<input name="dot11Profile.ssid" value="%s"><input name="dot11Profile.pskPassAscii" type="password" value="%s"><button name="button.config.profiles.profiles.2" value="Save">Save</button>`, html.EscapeString(ssid), html.EscapeString(key))
+						for name, label := range map[string]string{"security": "WPA2", "authMethods": "PSK", "pairwiseCiphers": "CCMP"} {
+							if scenario == "open network" && name == "security" {
+								label = "Open"
+							}
+							fmt.Fprintf(w, `<select name="dot11Profile.%s"><option selected value="%s">%s</option></select>`, name, label, label)
+						}
+					case f.Has("button.config.profiles.profiles.2"):
+						saves.Add(1)
+						if on || f.Get("token") != "editor-token" || f.Get("dot11Profile.security") != "WPA2" {
+							t.Error("unsafe profile save")
+						}
+						ssid = f.Get("dot11Profile.ssid")
+						if scenario != "wrong key" {
+							key = f.Get("dot11Profile.pskPassAscii")
+						}
+					case f.Has("button.enable.accessPoints.accessPoints") || f.Has("button.disable.accessPoints.accessPoints"):
+						switches.Add(1)
+						if f.Get("accessPoints.checkbox") != "2" || f.Get("token") != "ap-token" {
+							t.Error("wrong AP or token")
+						}
+						enable := f.Has("button.enable.accessPoints.accessPoints")
+						if enable && scenario != "ignored activation" || !enable && scenario != "ignored revoke" {
+							on = enable
+						}
+					default:
+						t.Error("unexpected form")
+					}
+				default:
+					t.Error("unexpected page")
+				}
+			}))
+			defer server.Close()
+			j, err := SignIn(server.URL, "user", "password", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := Network{On: true, SSID: "Test guest", Key: "test-key-&+42"}
+			for _, slot := range []int{0, 5} {
+				if j.WriteNetwork(slot, n, 0) == nil {
+					t.Fatal("invalid slot accepted")
+				}
+			}
+			err = j.WriteNetwork(1, n, 30)
+			switch scenario {
+			case "missing token", "open network", "wrong key":
+				if err == nil || switches.Load() != 0 || scenario != "wrong key" && saves.Load() != 0 {
+					t.Fatal("unsafe write")
+				}
+				return
+			case "ignored activation":
+				if err != errJioUnconfirmed {
+					t.Fatal("unconfirmed activation", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if j.WriteNetwork(1, Network{On: true, SSID: "different"}, 0) == nil {
+				t.Fatal("overwrote active AP")
+			}
+			if err := j.WriteNetwork(1, n, 60); err != nil || saves.Load() != 1 || switches.Load() != 1 {
+				t.Fatal("extension changed AP", err)
+			}
+			n.On = false
+			err = j.WriteNetwork(1, n, 0)
+			if scenario == "ignored revoke" {
+				if err != errJioUnconfirmed {
+					t.Fatal("unconfirmed revoke", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

@@ -18,6 +18,7 @@ import (
 // The spare networks are on Wireless > More AP.
 var airtelAOT5221ZY = Driver{
 	Model:            "Airtel AOT5221ZY",
+	loginPath:        "/cgi-bin/login_advance.cgi",
 	matchesLoginPage: func(page string) bool { return strings.Contains(page, "AOT5221ZY") },
 	signIn:           airtelSignIn,
 }

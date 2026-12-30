@@ -37,7 +37,8 @@ type Router interface {
 
 // Driver supports one router model.
 type Driver struct {
-	Model string
+	Model     string
+	loginPath string
 	// matchesLoginPage recognises the model from its sign-in page, before anything is sent.
 	matchesLoginPage func(loginPage string) bool
 	// signIn logs in and returns a Router, or ErrSession if the router refuses.
@@ -45,7 +46,7 @@ type Driver struct {
 }
 
 // drivers is every supported model.
-var drivers = []Driver{airtelAOT5221ZY}
+var drivers = []Driver{airtelAOT5221ZY, jioJCOW414}
 
 // ErrSession means the router no longer accepts the session.
 var ErrSession = errors.New("Router sign-in failed, or another admin session is open. The router locks after 3 wrong tries.")
@@ -119,12 +120,16 @@ func detectDriver(base, certificateFile string) (Driver, *routerClient, string, 
 	if err := c.pinCertificate(certificateFile); err != nil {
 		return Driver{}, nil, "", err
 	}
-	page, err := c.fetchPage("/cgi-bin/login_advance.cgi", nil)
-	if err != nil {
-		return Driver{}, nil, "", err
-	}
 	var supported []string
 	for _, d := range drivers {
+		path := d.loginPath
+		if path == "" {
+			path = "/"
+		}
+		page, err := c.fetchPage(path, nil)
+		if err != nil {
+			return Driver{}, nil, "", err
+		}
 		if d.matchesLoginPage(page) {
 			return d, c, page, nil
 		}
