@@ -44,7 +44,7 @@ func TestJioAccessPoints(t *testing.T) {
 				t.Error("wrong sign-in form")
 			}
 			http.SetCookie(w, &http.Cookie{Name: "session", Value: "test"})
-			fmt.Fprint(w, "Firmware Version SRCMTF1_JCOW414_R2.61")
+			fmt.Fprint(w, "Welcome")
 			return
 		}
 		cookie, err := r.Cookie("session")
@@ -53,7 +53,7 @@ func TestJioAccessPoints(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		fmt.Fprint(w, jioAPTable(0))
+		fmt.Fprint(w, "SRCMTF1_JCOW414_R2.61", jioAPTable(0))
 	}))
 	defer server.Close()
 	j, err := jioSignIn(newRouterClient(server.URL), jioLogin, "user", "a&b +")
@@ -106,6 +106,10 @@ func TestJioLoginRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var attempts atomic.Int32
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "GET" && r.URL.Query().Get("page") == "accessPoints.html" {
+					fmt.Fprint(w, jioLogin)
+					return
+				}
 				attempts.Add(1)
 				if reply == "redirect" {
 					http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
@@ -118,7 +122,11 @@ func TestJioLoginRefused(t *testing.T) {
 			if _, err := jioSignIn(c, "unrelated", "u", "p"); err != errUnexpectedPage || attempts.Load() != 0 {
 				t.Fatal("unexpected login page accepted")
 			}
-			if _, err := jioSignIn(c, jioLogin, "u", "p"); err != ErrSession || attempts.Load() != 1 {
+			want := ErrSession
+			if name == "different model" {
+				want = errUnexpectedPage
+			}
+			if _, err := jioSignIn(c, jioLogin, "u", "p"); err != want || attempts.Load() != 1 {
 				t.Fatalf("requests=%d, err=%v", attempts.Load(), err)
 			}
 		})

@@ -10,8 +10,8 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// The sign-in page identifies the Jio family. Only the signed-in dashboard
-// identifies the model, so check it before reading the wireless settings.
+// The sign-in page identifies the Jio family. Only signed-in pages
+// identify the model. Check the firmware before trusting the AP table.
 type jioRouter struct {
 	c     *routerClient
 	slots []jioAP
@@ -37,8 +37,11 @@ func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error)
 	if err != nil {
 		return nil, err
 	}
-	if !strings.Contains(dashboard, "SRCMTF1_JCOW414_") {
+	if parseInputs(dashboard)["users.password"] != nil || strings.Contains(dashboard, "Invalid credentials") {
 		return nil, ErrSession
+	}
+	if strings.Contains(dashboard, "SRCMTF1_") && !strings.Contains(dashboard, "SRCMTF1_JCOW414_") {
+		return nil, errUnexpectedPage
 	}
 	j.slots, err = j.accessPoints()
 	if err != nil {
@@ -62,6 +65,12 @@ func (j *jioRouter) accessPoints() ([]jioAP, error) {
 	page, err := j.fetch("/platform.cgi?page=accessPoints.html", nil)
 	if err != nil {
 		return nil, err
+	}
+	if !strings.Contains(page, "SRCMTF1_JCOW414_") {
+		if parseInputs(page)["users.password"] != nil {
+			return nil, ErrSession
+		}
+		return nil, errUnexpectedPage
 	}
 	return parseJioAPs(page)
 }
