@@ -14,9 +14,7 @@ import (
 var jioJCOW414 = Driver{
 	Model:            "Jio Centrum",
 	matchesLoginPage: jioLoginPage,
-	signIn: func(c *routerClient, page, user, password string) (Router, error) {
-		return jioSignIn(c, page, user, password)
-	},
+	signIn:           jioSignIn,
 }
 
 func jioLoginPage(page string) bool {
@@ -26,8 +24,8 @@ func jioLoginPage(page string) bool {
 // The sign-in page identifies the Jio family. Only signed-in pages
 // identify the model. Check the firmware before trusting the AP table.
 type jioRouter struct {
-	c     *routerClient
-	slots []jioAP
+	c         *routerClient
+	slotCount int
 }
 
 // Each settings form is submitted from its corresponding list page.
@@ -43,7 +41,7 @@ func (j *jioRouter) fetch(path string, form url.Values) (string, error) {
 	return j.c.fetchWithHeaders(path, form, h)
 }
 
-func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error) {
+func jioSignIn(c *routerClient, page, user, password string) (Router, error) {
 	if !strings.HasPrefix(c.base, "https://") || !jioLoginPage(page) {
 		return nil, errUnexpectedPage
 	}
@@ -63,22 +61,21 @@ func jioSignIn(c *routerClient, page, user, password string) (*jioRouter, error)
 	if strings.Contains(dashboard, "SRCMTF1_") && !strings.Contains(dashboard, "SRCMTF1_JCOW414_") {
 		return nil, errUnexpectedPage
 	}
-	j.slots, _, err = j.accessPoints()
+	slots, _, err := j.accessPoints()
 	if err != nil {
 		return nil, err
 	}
+	j.slotCount = len(slots)
 	return j, nil
 }
 
-func (j *jioRouter) SlotCount() int { return len(j.slots) }
-func (j *jioRouter) FiveGHz(slot int) bool {
-	return slot > 0 && slot <= len(j.slots) && j.slots[slot-1].fiveGHz
-}
+func (j *jioRouter) SlotCount() int   { return j.slotCount }
+func (j *jioRouter) FiveGHz(int) bool { return false }
 
 // A profile name can be derived from the checked AP id. SSIDs can repeat.
 type jioAP struct {
-	id, ssid    string
-	on, fiveGHz bool
+	id, ssid string
+	on       bool
 }
 
 func (j *jioRouter) accessPoints() ([]jioAP, string, error) {
@@ -176,14 +173,16 @@ func parseJioAPs(page string) ([]jioAP, error) {
 		if on == slices.Contains(classes, "disableIcon") {
 			return nil, errUnexpectedPage
 		}
-		aps[i] = jioAP{id: id, ssid: jioText(cells[3]), on: on, fiveGHz: i >= 3}
+		aps[i] = jioAP{id: id, ssid: jioText(cells[3]), on: on}
 	}
 	for _, ap := range aps {
 		if ap.id == "" {
 			return nil, errUnexpectedPage
 		}
 	}
-	return []jioAP{aps[1], aps[2], aps[4], aps[5]}, nil
+	// Validate all assignments above to catch profiles shared with a main AP.
+	// Expose only AP2 and AP3. A 5 GHz change can interrupt the host connection.
+	return []jioAP{aps[1], aps[2]}, nil
 }
 
 // Read the editor for this exact row. An SSID alone cannot identify a profile.
@@ -285,7 +284,7 @@ func (j *jioRouter) saveProfile(ap jioAP, n Network) error {
 	return nil
 }
 
-// Hop-on handles expiry on both bands. Extending a pass needs no router change.
+// Hop-on handles expiry. Extending a pass needs no router change.
 func (j *jioRouter) WriteNetwork(slot int, n Network, _ int) error {
 	ap, token, err := j.slot(slot)
 	if err != nil {

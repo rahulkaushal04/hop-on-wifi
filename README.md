@@ -42,21 +42,23 @@ Hop-on is not a phone app or a new router. It is a small program that runs on a 
 </div>
 
 - **Make a pass** for 30 minutes, 1, 3, 6 or 24 hours, your own length from 5 minutes to 7 days, or until you revoke it.
-- **Choose the band.** 2.4 GHz works with everything. 5 GHz is faster for newer devices.
+- **Choose the band on Airtel.** Jio passes use 2.4 GHz only.
 - **Share it** as a QR code, or show or copy the password for a device that cannot scan.
 - **Add 1 hour** to a pass that is running out, or **revoke** it at once.
 - **Run it from your phone** on your home Wi-Fi, with a 6-digit PIN. On an iPhone or iPad, **Share > Add to Home Screen** gives it an icon.
 - **Trust what you see.** A pass shows as on or off only after the router confirms it, and Hop-on reads the router again every 5 minutes.
 
-On the supported router you can have 6 passes at once, 3 on each band. There is no cloud service, account or tracking.
+There is no cloud service, account or tracking.
 
 Guests see a network named like `Hop-on 1 K7Q`, with `5G` added on 5 GHz, not the name you gave the pass. Every pass gets a new ending, so a phone or laptop that joined an earlier one does not try its old password.
 
 ## Supported routers
 
-**Airtel AOT5221ZY**. Hop-on is not affiliated with or endorsed by Airtel.
+**Airtel AOT5221ZY**. Up to six passes, three on each band. Hop-on is not affiliated with or endorsed by Airtel.
 
-**Jio Centrum JCOW414 (experimental)**. On firmware R2.61, sign-in and discovery have been checked on hardware. Creating and revoking passes from Go still need hardware testing. The gateway hides saved passwords. After signing out or restarting Hop-on, revoke and recreate a pass to share its QR code again. Start with `./hopon -router https://192.168.29.1` if that is your gateway address. The driver reserves AP1 and AP4 for your main networks and expects the original profile assignments.
+**Jio Centrum JCOW414 (experimental, firmware R2.61)**. Up to two 2.4 GHz passes on AP2 and AP3. Keep the original profile assignments. Hop-on only changes AP2 and AP3. The router may briefly restart Wi-Fi when applying changes. If your gateway is at `192.168.29.1`, start Hop-on with `./hopon -router https://192.168.29.1`.
+
+Jio hides saved passwords. After signing out or restarting Hop-on, you can still revoke an existing pass. To share a QR code again, revoke the pass and create a new one.
 
 Have a different router? Hop-on will not work with it yet. If you write code, you can [add support for it](CONTRIBUTING.md#add-a-router).
 
@@ -95,7 +97,7 @@ Then:
 
 1. Open http://127.0.0.1:8765 on that computer.
 2. Sign in with your router's admin username and password. They are often on a sticker on the router, and are not the same as your Wi-Fi password.
-3. Choose **New pass**, give it a name, a time limit and a band, and share the QR code.
+3. Choose **New pass**, give it a name and a time limit, choose a band if offered, and share the QR code.
 
 **To use your phone:** open **Settings**, set a 6-digit PIN, then open the address shown there.
 
@@ -104,7 +106,7 @@ Read [Before you use it](#before-you-use-it) first.
 ## Before you use it
 
 - **A pass replaces the name and password** of one of your router's spare networks. Hop-on leaves alone any that are already switched on, and counts them as taken.
-- **Keep the computer on, with Hop-on running and signed in.** That is how a timed pass gets switched off. Airtel also provides a backup timer on 2.4 GHz. On Jio, both bands rely on Hop-on for expiry.
+- **Keep the computer on, with Hop-on running and signed in.** That is how a timed pass gets switched off. Airtel also provides a backup timer on 2.4 GHz. Jio relies on Hop-on for expiry.
 - **Making or revoking a pass can restart the router's Wi-Fi**, so devices on it may drop for a few seconds.
 - **If you use mesh Wi-Fi (EasyMesh)**, it may use one of the 5 GHz spares. Leave that one switched on and Hop-on will not touch it.
 - **Check whether guests can reach your own devices.** Join a pass yourself, then open `http://192.168.1.1`. If your router's page loads, guests can reach your home network, including Hop-on's PIN screen.
@@ -209,7 +211,7 @@ On a Pi that nobody logs in to, also run `loginctl enable-linger`.
 | "Router sign-in failed, or another admin session is open" | Check the login, and sign out of the router's own admin page. **The router locks after 3 wrong tries** |
 | "This router is not supported yet" | Check the supported models above |
 | "The router's security certificate has changed" | If you reset or updated the router, delete `router-certificate.json` from the data folder |
-| "All spare 2.4 GHz networks are in use" (or 5 GHz) | Revoke a pass, choose the other band, or switch off a spare network you turned on yourself |
+| "All spare 2.4 GHz networks are in use" (or 5 GHz) | Revoke a pass, choose the other band if available, or switch off a spare network you turned on yourself |
 | "The router did not confirm the new pass" | The computer may have lost Wi-Fi while the router restarted it. Reconnect, then choose **Check again** (the round arrow) |
 | A guest device says the password is wrong | Forget the network on that device, then scan the code again |
 | Your phone stopped connecting | The computer's address may have changed. Open the new one, shown in **Settings** |
